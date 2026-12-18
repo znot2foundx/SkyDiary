@@ -192,9 +192,12 @@ test('explicit choices work with a text-only provider and override guesses', () 
   assert.deepEqual(chatEffect('可以让我看看星星吗？', { type: 'sunshine' }),
     { type: 'starry_sky', duration: 15, intensity: 0.7 });
   assert.equal(chatEffect('想听一会儿细雨').type, 'light_rain');
+  assert.equal(chatEffect('来一场雨吧').type, 'light_rain');
+  assert.equal(chatEffect('想听雨', { type: 'open_url' }), undefined);
   assert.deepEqual(chatEffect('来一点阳光，持续 60 秒'), { type: 'sunshine', duration: 30, intensity: 0.7 });
   assert.deepEqual(chatEffect('恢复原样'), { type: 'reset' });
-  for (const text of ['不想看星星了', '好累，今天下雨了。', '我想知道明天会下雨吗？', '我想起了那片星空', '不要恢复原样']) {
+  for (const text of ['不想看星星了', '好累，今天下雨了。', '我想知道明天会下雨吗？', '我想起了那片星空', '不要恢复原样',
+    '想写日记，今天下雨了', '不要关闭背景', '翻译“恢复原样”', '下雨了。', '下雨天我喜欢散步。']) {
     assert.equal(chatEffect(text, { type: 'light_rain' }), undefined);
   }
 });
