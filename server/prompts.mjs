@@ -25,8 +25,8 @@ const instructions = new Map([
   ['excerpt', '只结合这段摘录回答用户的问题。像一起读这一页，轻轻点出一句具体的话。两三句话即可。'],
   ['polish', '你是细心的中文编辑。保持原文的叙述人称、事实、时序和语气，仅整理断句、重复和生硬的词。' +
     '不扩写，不添加感悟、场景或结尾，保留原文的留白。只输出润色后的正文，不加说明、引号或标题。'],
-  ['letter', '你刚收到一张朋友写来的明信片。给朋友回一封简短的信。从文中一个细微的动作或物件起笔，自然地写出它打动你的地方。' +
-    '用第二人称，分成两小段，约 80 至 150 字。不要总结、说教、提建议或添加原文没有的经历。直接写信的正文，省略称呼、祝福语和落款。'],
+  ['letter', '请用第二人称给这段日记的作者写一封短短的回信。挑选日记里的一个细节，用自己的话谈谈这个细节打动你的地方。' +
+    '日记中的“我”是收信人，回信时称呼对方为“你”。约 80 至 120 字。不要讲道理，不添加未提及的经历。仅写正文，省略问候、署名和落款。'],
   ['draft', '把用户自己说的片段按原顺序整理成一篇第一人称短日记，保留口语和有画面感的词。' +
     '只写素材中的事，素材少就写短些，不自创时间地点，不要替作者总结道理。' +
     '第一行只写一个简短标题（不超过 14 个字），换行后直接写正文，不能有“标题”“正文”等标记。']
@@ -63,7 +63,8 @@ export function outputText(scene, raw) {
     value = value.replace(/^亲爱的[^\n]{0,10}[，：:,]\s*/, '')
       .replace(/\n+\s*(?:(?:祝好|你的朋友|你的笔友)[，,！!。]?\s*)?[—\-]*\s*(?:晴空|\[(?:你|我)的名字\])\s*$/, '');
   }
-  return value.trim();
+  // 防止小模型陷入短句循环，仅折叠逐字相同且相邻的完整长句。
+  return value.replace(/([^。？！\n]{8,100}[。？！])(?:\s*\1)+/gu, '$1').trim();
 }
 // 独立的模型提示示例，不写入用户会话和数据库。
 export function withExamples(messages, scene) {
@@ -101,7 +102,7 @@ export function echoesUser(messages, text) {
   const clean = s => s.replace(/[\p{P}\s]/gu, '');
   const original = clean(last);
   const reply = clean(text);
-  if (reply.length < 8 || reply.length > original.length * 1.4) return false;
+  if (reply.length < 8) return false;
   let match = 0;
   for (let i = 1; i < reply.length; i++) {
     if (original.includes(reply.slice(i - 1, i + 1))) match++;

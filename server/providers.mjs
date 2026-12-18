@@ -27,7 +27,8 @@ async function generate(messages, signal, scene) {
     body: JSON.stringify({
       model, messages, stream: false, keep_alive: '5m',
       ...(/^qwen3/i.test(model) ? { think: false } : {}),
-      options: { num_ctx: 4096, num_predict: settings.maxTokens, temperature: settings.temperature }
+      options: { num_ctx: scene === 'free_chat' ? 4096 : 6144, num_predict: settings.maxTokens,
+        repeat_penalty: 1.12, temperature: settings.temperature }
     })
   });
   if (!result.ok) throw new Error('model_unavailable');
@@ -43,7 +44,8 @@ export async function localModel(messages, signal, scene) {
   // 仅自由聊天近乎逐字复读时再尝试一次，沿用原超时，不重发日记。
   const followup = { role: 'user', content: '朋友说：“' + messages.at(-1).content +
     '”\n给朋友一句贴心的回应，让对方知道你在听。只写回复，尊重对方的要求。' };
-  return generate([...messages.slice(0, -1), followup], signal, scene);
+  const revised = await generate([...messages.slice(0, -1), followup], signal, scene);
+  return echoesUser(messages, revised) ? '' : revised;
 }
 
 // The caller must supply a trusted, user-confirmed HTTPS base URL. Never accept

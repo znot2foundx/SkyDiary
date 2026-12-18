@@ -143,6 +143,9 @@ test('letters have no example facts, echo check accepts direct answers and inten
   assert.deepEqual(withExamples(prompt, 'letter'), prompt);
   const messages = [{ role: 'user', content: '回家路上风很大，我在路口买了一袋热栗子。' }];
   assert.equal(echoesUser(messages, '回家的路上风很大，我在路口买了一袋热栗子。'), true);
+  assert.equal(echoesUser(messages, messages[0].content.repeat(3)), true);
+  assert.equal(outputText('free_chat', messages[0].content.repeat(3)), messages[0].content);
+  assert.equal(outputText('free_chat', '慢慢说。慢慢说。'), '慢慢说。慢慢说。');
   assert.equal(echoesUser(messages, '热栗子刚好可以暖手呀。'), false);
   messages[0].content = '请复述“我在路口买了一袋热栗子”。';
   assert.equal(echoesUser(messages, messages[0].content), false);
