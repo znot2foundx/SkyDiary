@@ -1,3 +1,6 @@
+import { AtmosphereBar } from '../components/AtmosphereBar';
+import { AtmosphereLayer } from '../components/AtmosphereLayer';
+import { AtmosphereViewModel } from '../viewmodel/AtmosphereViewModel';
 import { Diary, EditorArgs, parseTags } from '../model/Diary';
 import { Draft, WritingSource, WritingArgs, appendText } from '../model/Writing';
 import { weatherKind, weatherOnDate } from '../model/Sky';
@@ -9,6 +12,7 @@ import { notice } from '../utils/Notice';
 
 @ComponentV2
 export struct DiaryEditor {
+  @Require @Param atmosphere: AtmosphereViewModel;
   @Require @Param vm: DiaryViewModel;
   @Require @Param args: EditorArgs;
   @Require @Param stack: NavPathStack;
@@ -21,6 +25,7 @@ export struct DiaryEditor {
   @Local recovery: Draft | undefined = undefined;
   @Local hint: string = '';
   @Local closing: boolean = false;
+  @Local visible: boolean = true;
   @Local selection: string = '';
   private slot: string = '';
   private timer: number = -1;
@@ -257,101 +262,119 @@ export struct DiaryEditor {
 
   build() {
     NavDestination() {
-      Column() {
-        Row() {
-          TopBar({ title: this.args.id ? '编辑日记' : '写日记', back: () => this.exitEditor() })
-          Blank()
-          IconButton({ icon: $r('app.media.ic_tree'), label: '树洞', tint: Theme.accent,
-            action: () => this.assist('tree') })
-          Button(this.vm.writing ? '保存中' : '保存').height(38).fontSize(15)
-            .backgroundColor(Theme.accent).enabled(!this.vm.writing && !this.closing && !this.recovery).onClick(() => this.save())
-        }.width('100%').padding({ left: 5, right: Theme.edge, top: 8, bottom: 8 })
-        if (this.recovery) {
-          Column({ space: 14 }) {
-            Image($r('app.media.ic_book')).width(35).height(35)
-            Text('要继续上次的草稿吗？').fontSize(20).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
-            Text(this.recovery.title || this.recovery.content || this.recovery.date).maxLines(3)
-              .textOverflow({ overflow: TextOverflow.Ellipsis }).fontSize(15).lineHeight(24).fontColor(Theme.soft)
-            Button('恢复草稿').backgroundColor(Theme.accent).onClick(() => {
-              if (this.recovery) this.restore(this.recovery);
-            })
-            Button(this.args.id ? '返回详情' : '另写一篇').backgroundColor(Theme.mint).fontColor(Theme.accent)
-              .onClick(() => {
-                if (this.args.id) this.stack.pop();
-                else this.recovery = undefined;
-              })
-          }.padding(24).width('90%').backgroundColor(Theme.white).borderRadius(22).margin({ top: 36 })
-        } else {
-          Scroll() {
-            Column({ space: 16 }) {
-              Row() {
-                Row({ space: 5 }) {
-                  Image($r('app.media.ic_calendar')).width(17).height(17)
-                  Text(this.date.slice(0, 4) + '年' + prettyDay(this.date)).fontSize(14).fontColor(Theme.ink)
-                  Image($r('app.media.ic_right')).width(13).height(13)
-                }.height(42).onClick(() => this.switchDate())
-                Blank()
-                Row({ space: 3 }) {
-                  Image(this.pinned ? $r('app.media.ic_pinned') : $r('app.media.ic_pin')).width(17).height(17)
-                  Text(this.pinned ? '已置顶' : '置顶').fontSize(13).fontColor(Theme.accent)
-                }.height(38).padding({ left: 10, right: 10 }).borderRadius(15)
-                .backgroundColor(this.pinned ? Theme.sand : Theme.mint).onClick(() => this.pinned = !this.pinned)
-              }.width('100%')
-              Column({ space: 10 }) {
-                SkyPicker({ selected: weatherKind(this.weather), choose: (kind: string) => this.pickSky(kind) })
-                Text(this.weather ? this.weather + '    ·    再点一次可取消' : '可选一个天气，留在这一天')
-                  .fontSize(13).fontColor(Theme.soft)
-              }.width('100%')
-              Column() {
-                TextInput({ text: this.title, placeholder: '标题（选填）' })
-                  .id('diaryTitle').height(60).fontSize(22).fontWeight(FontWeight.Bold).fontColor(Theme.ink)
-                  .padding(0).backgroundColor(Color.Transparent).maxLength(60).caretColor(Theme.accent)
-                  .onChange((value: string) => this.title = value)
-                Divider().color(Theme.line)
-                TextInput({ text: this.tags, placeholder: '# 标签   用空格分隔，最多 3 个' })
-                  .id('diaryTags').height(44).fontSize(14).fontColor(Theme.accent).padding(0)
-                  .backgroundColor(Color.Transparent).maxLength(60).caretColor(Theme.accent)
-                  .onChange((value: string) => this.tags = value)
-                Divider().color(Theme.line)
-                TextArea({ text: this.content,
-                  placeholder: this.date === dayKey() ? dailyPrompt(this.date) : '那天，有什么想记住的瞬间？' })
-                  .onTextSelectionChange((start: number, end: number) => {
-                    // 键盘收起时系统会折叠选区，保留刚选的范围直到取消、编辑或进入预览。
-                    if (end > start) this.selection = this.content.slice(start, end);
-                  })
-                  .id('diaryBody').fontSize(17).lineHeight(30).fontColor(Theme.ink).caretColor(Theme.accent)
-                  .backgroundColor(Color.Transparent).maxLength(10000).constraintSize({ minHeight: 280 })
-                  .padding({ top: 16, bottom: 16, left: 0, right: 0 }).onChange((value: string) => {
-                    this.content = value;
-                    this.selection = '';
-                  })
-                Row() {
-                  Text(this.hint).fontSize(12).fontColor(Theme.soft)
-                  Blank()
-                  Text(this.content.length + ' / 10000').fontSize(12).fontColor(Theme.faint)
-                }.width('100%')
-              }.padding({ left: 18, right: 18, bottom: 15 }).backgroundColor(Theme.white)
-              .borderRadius(Theme.corner).width('100%')
-            }.padding({ left: Theme.edge, right: Theme.edge, bottom: 22 })
-            .width('100%').alignItems(HorizontalAlign.Start)
-          }.layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Off).enabled(!this.closing)
-          Row({ space: 10 }) {
-            if (this.selection) {
-              Text('取消选段').fontSize(14).fontColor(Theme.accent).height(38).onClick(() => this.selection = '')
-            } else {
-              Image($r('app.media.ic_tree')).width(23).height(23).colorFilter(Theme.tint(Theme.accent))
-              Text('晴空').fontSize(15).fontColor(Theme.accent)
-            }
-            Blank()
-            Button(this.selection ? '聊聊选段' : '聊聊这页').fontSize(14).height(38).backgroundColor(Theme.mint)
-              .fontColor(Theme.accent).onClick(() => this.assist('excerpt'))
-            Button(this.selection ? '润色选段' : '润色').fontSize(14).height(38).backgroundColor(Theme.sand)
-              .fontColor(Theme.ink).onClick(() => this.assist('polish'))
-          }.width('100%').padding({ left: 22, right: 20, top: 8, bottom: 10 })
-          .enabled(!!this.content.trim() && !this.closing)
+      Stack() {
+        if (this.visible) {
+          AtmosphereLayer({ vm: this.atmosphere })
         }
+        Column() {
+          Column() {
+            Row() {
+              TopBar({ title: this.args.id ? '编辑日记' : '写日记', back: () => this.exitEditor() })
+              Blank()
+              IconButton({ icon: $r('app.media.ic_tree'), label: '树洞', tint: Theme.accent,
+                action: () => this.assist('tree') })
+              Button(this.vm.writing ? '保存中' : '保存').height(38).fontSize(15)
+                .backgroundColor(Theme.accent).enabled(!this.vm.writing && !this.closing && !this.recovery).onClick(() => this.save())
+            }.width('100%').padding({ left: 5, right: Theme.edge, top: 8, bottom: 8 })
+            AtmosphereBar({ vm: this.atmosphere })
+          }.width('100%').backgroundColor(this.atmosphere.current ? '#ECF7FAFA' : Color.Transparent)
+          .borderRadius({ bottomLeft: 23, bottomRight: 23 })
+          if (this.recovery) {
+            Column({ space: 14 }) {
+              Image($r('app.media.ic_book')).width(35).height(35)
+              Text('要继续上次的草稿吗？').fontSize(20).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
+              Text(this.recovery.title || this.recovery.content || this.recovery.date).maxLines(3)
+                .textOverflow({ overflow: TextOverflow.Ellipsis }).fontSize(15).lineHeight(24).fontColor(Theme.soft)
+              Button('恢复草稿').backgroundColor(Theme.accent).onClick(() => {
+                if (this.recovery) this.restore(this.recovery);
+              })
+              Button(this.args.id ? '返回详情' : '另写一篇').backgroundColor(Theme.mint).fontColor(Theme.accent)
+                .onClick(() => {
+                  if (this.args.id) this.stack.pop();
+                  else this.recovery = undefined;
+                })
+            }.padding(24).width('90%').backgroundColor(Theme.white).borderRadius(22).margin({ top: 36 })
+          } else {
+            Scroll() {
+              Column({ space: 16 }) {
+                Column({ space: 8 }) {
+                  Row() {
+                    Row({ space: 5 }) {
+                      Image($r('app.media.ic_calendar')).width(17).height(17)
+                      Text(this.date.slice(0, 4) + '年' + prettyDay(this.date)).fontSize(14).fontColor(Theme.ink)
+                      Image($r('app.media.ic_right')).width(13).height(13)
+                    }.height(42).onClick(() => this.switchDate())
+                    Blank()
+                    Row({ space: 3 }) {
+                      Image(this.pinned ? $r('app.media.ic_pinned') : $r('app.media.ic_pin')).width(17).height(17)
+                      Text(this.pinned ? '已置顶' : '置顶').fontSize(13).fontColor(Theme.accent)
+                    }.height(38).padding({ left: 10, right: 10 }).borderRadius(15)
+                    .backgroundColor(this.pinned ? Theme.sand : Theme.mint).onClick(() => this.pinned = !this.pinned)
+                  }.width('100%')
+                  Column({ space: 10 }) {
+                    SkyPicker({ selected: weatherKind(this.weather), choose: (kind: string) => this.pickSky(kind) })
+                    Text(this.weather ? this.weather + '    ·    再点一次可取消' : '可选一个天气，留在这一天')
+                      .fontSize(13).fontColor(Theme.soft)
+                  }.width('100%')
+                }.width('100%').padding({ left: 5, right: 5, top: 5, bottom: 10 }).margin({ top: 5 })
+                .backgroundColor(this.atmosphere.current ? '#E8FFFFFF' : Color.Transparent).borderRadius(20)
+                Column() {
+                  TextInput({ text: this.title, placeholder: '标题（选填）' })
+                    .id('diaryTitle').height(60).fontSize(22).fontWeight(FontWeight.Bold).fontColor(Theme.ink)
+                    .padding(0).backgroundColor(Color.Transparent).maxLength(60).caretColor(Theme.accent)
+                    .onChange((value: string) => this.title = value)
+                  Divider().color(Theme.line)
+                  TextInput({ text: this.tags, placeholder: '# 标签   用空格分隔，最多 3 个' })
+                    .id('diaryTags').height(44).fontSize(14).fontColor(Theme.accent).padding(0)
+                    .backgroundColor(Color.Transparent).maxLength(60).caretColor(Theme.accent)
+                    .onChange((value: string) => this.tags = value)
+                  Divider().color(Theme.line)
+                  TextArea({ text: this.content,
+                    placeholder: this.date === dayKey() ? dailyPrompt(this.date) : '那天，有什么想记住的瞬间？' })
+                    .onTextSelectionChange((start: number, end: number) => {
+                      // 键盘收起时系统会折叠选区，保留刚选的范围直到取消、编辑或进入预览。
+                      if (end > start) this.selection = this.content.slice(start, end);
+                    })
+                    .id('diaryBody').fontSize(17).lineHeight(30).fontColor(Theme.ink).caretColor(Theme.accent)
+                    .backgroundColor(Color.Transparent).maxLength(10000).constraintSize({ minHeight: 280 })
+                    .padding({ top: 16, bottom: 16, left: 0, right: 0 }).onChange((value: string) => {
+                      this.content = value;
+                      this.selection = '';
+                    })
+                  Row() {
+                    Text(this.hint).fontSize(12).fontColor(Theme.soft)
+                    Blank()
+                    Text(this.content.length + ' / 10000').fontSize(12).fontColor(Theme.faint)
+                  }.width('100%')
+                }.padding({ left: 18, right: 18, bottom: 15 })
+                .backgroundColor(this.atmosphere.current ? '#E0FFFFFF' : Theme.white)
+                .borderRadius(Theme.corner).width('100%')
+              }.padding({ left: Theme.edge, right: Theme.edge, bottom: 22 })
+              .width('100%').alignItems(HorizontalAlign.Start)
+            }.layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Off).enabled(!this.closing)
+            Row({ space: 10 }) {
+              if (this.selection) {
+                Text('取消选段').fontSize(14).fontColor(Theme.accent).height(38).onClick(() => this.selection = '')
+              } else {
+                Image($r('app.media.ic_tree')).width(23).height(23).colorFilter(Theme.tint(Theme.accent))
+                Text('晴空').fontSize(15).fontColor(Theme.accent)
+              }
+              Blank()
+              Button(this.selection ? '聊聊选段' : '聊聊这页').fontSize(14).height(38).backgroundColor(Theme.mint)
+                .fontColor(Theme.accent).onClick(() => this.assist('excerpt'))
+              Button(this.selection ? '润色选段' : '润色').fontSize(14).height(38).backgroundColor(Theme.sand)
+                .fontColor(Theme.ink).onClick(() => this.assist('polish'))
+            }.width('100%').padding({ left: 22, right: 20, top: 8, bottom: 10 })
+            .backgroundColor(this.atmosphere.current ? '#F2F7FAFA' : Color.Transparent)
+            .borderRadius({ topLeft: 23, topRight: 23 }).enabled(!!this.content.trim() && !this.closing)
+          }
+        }.width('100%').height('100%')
       }.width('100%').height('100%').backgroundColor(Theme.paper)
-    }.hideTitleBar(true).onWillHide(() => {
+    }.hideTitleBar(true).onWillShow(() => {
+      this.visible = true;
+    }).onWillHide(() => {
+      this.visible = false;
+      this.atmosphere.reset();
       this.selection = '';
       this.flush();
     }).onBackPressed(() => {

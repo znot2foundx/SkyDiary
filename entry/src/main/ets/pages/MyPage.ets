@@ -1,3 +1,4 @@
+import { AtmosphereViewModel } from '../viewmodel/AtmosphereViewModel';
 import { Theme } from '../constants/Theme';
 import { ChatService } from '../service/ChatService';
 import { WeatherViewModel } from '../viewmodel/WeatherViewModel';
@@ -5,6 +6,7 @@ import { WeatherViewModel } from '../viewmodel/WeatherViewModel';
 @ComponentV2
 export struct MyPage {
   @Require @Param weather: WeatherViewModel;
+  @Require @Param atmosphere: AtmosphereViewModel;
   @Event cities: () => void = () => {};
   @Local checking: boolean = false;
   @Local profile: string = '使用相连电脑上的 Ollama。检查连接只核对服务与模型，不发送聊天或日记。';
@@ -54,6 +56,35 @@ export struct MyPage {
           Text(this.profile).fontColor(Theme.soft).fontSize(14).lineHeight(22)
         }.width('100%').alignItems(HorizontalAlign.Start).padding(18).borderRadius(Theme.corner)
         .backgroundColor(Theme.white)
+        Column({ space: 10 }) {
+          Row({ space: 10 }) {
+            Image($r('app.media.ic_starry')).width(23).height(23)
+            Text('短暂氛围').fontSize(17).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
+          }
+          Row() {
+            Text('允许 AI 切换氛围').fontSize(15).fontColor(Theme.ink)
+            Blank()
+            Toggle({ type: ToggleType.Switch, isOn: this.atmosphere.automatic })
+              .selectedColor(Theme.accent).accessibilityText('允许 AI 切换氛围')
+              .onChange((value: boolean) => this.atmosphere.setAutomatic(value))
+          }.width('100%')
+          Text('在树洞里试试说“想看看星星”。关闭后仍可手动预览，画面不会改变日记里的天气。')
+            .fontColor(Theme.soft).fontSize(14).lineHeight(22)
+          Divider().color(Theme.line)
+          Row() {
+            Text('减少动态效果').fontSize(15).fontColor(Theme.ink)
+            Blank()
+            Toggle({ type: ToggleType.Switch, isOn: this.atmosphere.reduced })
+              .selectedColor(Theme.accent).accessibilityText('减少动态效果')
+              .onChange((value: boolean) => this.atmosphere.setReduced(value))
+          }.width('100%')
+          Text('只显示静态底色。氛围默认持续 15 秒，离开页面就恢复。')
+            .fontColor(Theme.soft).fontSize(14).lineHeight(22)
+          if (this.atmosphere.storageError) {
+            Text('氛围偏好暂时无法保存。').fontSize(14).fontColor(Theme.red)
+          }
+        }.padding(18).width('100%').alignItems(HorizontalAlign.Start)
+        .backgroundColor(Theme.white).borderRadius(Theme.corner)
         Column({ space: 14 }) {
           Row({ space: 10 }) {
             Image($r('app.media.ic_lock')).width(20).height(20).colorFilter(Theme.tint(Theme.accent))

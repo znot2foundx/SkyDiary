@@ -1,3 +1,5 @@
+import { AtmosphereBar } from '../components/AtmosphereBar';
+import { AtmosphereLayer } from '../components/AtmosphereLayer';
 import { IconButton, TopBar } from '../components/Common';
 import { Theme } from '../constants/Theme';
 import { ChatTurn, MAX_INPUT } from '../model/Chat';
@@ -66,13 +68,21 @@ export struct TreeHolePage {
   @Builder
   welcome() {
     Column({ space: 11 }) {
-      Image($r('app.media.sky_sun')).width('100%').height(202).objectFit(ImageFit.Cover).borderRadius(23)
-      Text('到湖边坐一会儿吧').fontSize(23).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
-        .margin({ top: 12 })
-      Text('我是晴空，陪你聊天的 AI。可以从一件小事说起，也可以一起找点写日记的灵感。')
-        .lineHeight(24).fontSize(15).fontColor(Theme.soft).margin({ bottom: 12 })
-      if (!this.vm.draft) {
-        this.suggestion($r('app.media.weather_sun'), '想和你分享今天的一件小事')
+      if (!this.vm.atmosphere.current || this.vm.atmosphere.reduced) {
+        Image($r('app.media.sky_sun')).width('100%').height(170).objectFit(ImageFit.Cover).borderRadius(23)
+      }
+      Column({ space: 8 }) {
+        Text('到湖边坐一会儿吧').fontSize(23).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
+        Text('我是晴空，陪你聊天的 AI。可以从一件小事说起，也可以一起找点写日记的灵感。')
+          .lineHeight(24).fontSize(15).fontColor(Theme.soft)
+      }.width('100%').padding(14).alignItems(HorizontalAlign.Start).borderRadius(18)
+      .backgroundColor(this.vm.atmosphere.current ? '#EFFFFFFF' : Color.Transparent)
+      if (!this.vm.draft && (!this.vm.atmosphere.current || this.vm.atmosphere.reduced)) {
+        if (this.vm.atmosphere.automatic) {
+          this.suggestion($r('app.media.ic_starry'), '可以让我看看星星吗？')
+        } else {
+          this.suggestion($r('app.media.weather_sun'), '想和你分享今天的一件小事')
+        }
         this.suggestion($r('app.media.weather_rain'), '我想说说话，请先听我讲')
         this.suggestion($r('app.media.weather_part'), '今天的日记，可以从哪里写起？')
       }
@@ -100,7 +110,8 @@ export struct TreeHolePage {
       Row({ space: 8 }) {
         LoadingProgress().width(19).height(19).color(Theme.accent)
         Text('晴空正在回复…').fontColor(Theme.soft).fontSize(14)
-      }.width('100%')
+      }.padding(10).borderRadius(16).backgroundColor('#EEFFFFFF')
+      .alignSelf(ItemAlign.Start)
     } else if (this.vm.failure) {
       Column({ space: 12 }) {
         Text(this.vm.failure).fontSize(14).lineHeight(22).fontColor(Theme.red)
@@ -167,43 +178,55 @@ export struct TreeHolePage {
         Text(this.vm.draft.length + ' / ' + MAX_INPUT).fontColor(Theme.soft).fontSize(12)
       }
     }.width('100%').padding({ left: 16, right: 16, top: 10, bottom: 12 })
+    .backgroundColor(this.vm.atmosphere.current ? '#EAF2F7F7' : Color.Transparent)
+    .borderRadius({ topLeft: 23, topRight: 23 })
   }
 
   build() {
     NavDestination() {
-      Column() {
-        this.header()
-        if (this.vm.warning) {
-          Text(this.vm.warning).fontColor(Theme.red).fontSize(13).margin({ left: 18, right: 18 })
-        }
-        Scroll(this.scroller) {
-          Column({ space: 15 }) {
-            if (this.vm.turns.length === 0 && !this.vm.pending) {
-              this.welcome()
-            }
-            ForEach(this.vm.turns, (turn: ChatTurn) => {
-              Column({ space: 14 }) {
-                Text(dayKey(new Date(turn.time)).slice(5) + '   ' + clockText(turn.time))
-                  .fontColor(Theme.faint).fontSize(12)
-                this.bubble(turn.question, true)
-                this.bubble(turn.answer, false)
-              }.width('100%')
-            }, (turn: ChatTurn) => turn.time.toString())
-            if (this.vm.pending) {
-              this.pendingMessage()
-            }
-          }.width('100%').padding({ left: 18, right: 18, top: 8, bottom: 12 })
+      Stack() {
+        AtmosphereLayer({ vm: this.vm.atmosphere })
+        Column() {
+          Column() {
+            this.header()
+            AtmosphereBar({ vm: this.vm.atmosphere })
+          }.width('100%').backgroundColor(this.vm.atmosphere.current ? '#E6F2F7F7' : Color.Transparent)
+          .borderRadius({ bottomLeft: 23, bottomRight: 23 })
+          if (this.vm.warning) {
+            Text(this.vm.warning).fontColor(Theme.red).fontSize(13).margin({ left: 18, right: 18 }).backgroundColor(Theme.white)
+          }
+          Scroll(this.scroller) {
+            Column({ space: 15 }) {
+              if (this.vm.turns.length === 0 && !this.vm.pending) {
+                this.welcome()
+              }
+              ForEach(this.vm.turns, (turn: ChatTurn) => {
+                Column({ space: 14 }) {
+                  Text(dayKey(new Date(turn.time)).slice(5) + '   ' + clockText(turn.time))
+                    .fontColor(Theme.soft).fontSize(12).padding({ left: 10, right: 10, top: 3, bottom: 3 })
+                    .backgroundColor('#DBFFFFFF').borderRadius(12)
+                  this.bubble(turn.question, true)
+                  this.bubble(turn.answer, false)
+                }.width('100%')
+              }, (turn: ChatTurn) => turn.time.toString())
+              if (this.vm.pending) {
+                this.pendingMessage()
+              }
+            }.width('100%').padding({ left: 18, right: 18, top: 8, bottom: 12 })
+            .onSizeChange(() => {
+              if (this.vm.pending || this.vm.turns.length) this.scroller.scrollEdge(Edge.Bottom);
+            })
+          }.layoutWeight(1).width('100%').scrollBar(BarState.Off).align(Alignment.Top)
           .onSizeChange(() => {
             if (this.vm.pending || this.vm.turns.length) this.scroller.scrollEdge(Edge.Bottom);
           })
-        }.layoutWeight(1).width('100%').scrollBar(BarState.Off).align(Alignment.Top)
-        .onSizeChange(() => {
-          if (this.vm.pending || this.vm.turns.length) this.scroller.scrollEdge(Edge.Bottom);
-        })
-        this.composer()
+          this.composer()
+        }.width('100%').height('100%')
       }.width('100%').height('100%').linearGradient({ angle: 180,
         colors: [['#E0EEF1', 0], ['#F6F8F7', 0.55], ['#E7F0F0', 1]] })
-    }.hideTitleBar(true).onWillDisappear(() => {
+    }.hideTitleBar(true).onWillHide(() => {
+      this.vm.atmosphere.reset();
+    }).onWillDisappear(() => {
       this.vm.stop();
     })
   }

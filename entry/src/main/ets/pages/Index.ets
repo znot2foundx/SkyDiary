@@ -66,6 +66,7 @@ struct Index {
 
   onPageHide(): void {
     this.stopClock();
+    this.chat.atmosphere.reset();
   }
 
   aboutToDisappear(): void {
@@ -109,7 +110,7 @@ struct Index {
   @Builder
   destination(name: string, param: Object) {
     if (name === 'edit') {
-      DiaryEditor({ args: param as EditorArgs, vm: this.vm, stack: this.stack })
+      DiaryEditor({ args: param as EditorArgs, vm: this.vm, stack: this.stack, atmosphere: this.chat.atmosphere })
     } else if (name === 'detail') {
       DiaryDetail({ diaryId: param as number, vm: this.vm, stack: this.stack })
     } else if (name === 'drafts') {
@@ -190,7 +191,8 @@ struct Index {
                 } else if (this.tab === 2) {
                   ReviewPage({ entries: this.vm.entries })
                 } else {
-                  MyPage({ weather: this.weather, cities: () => this.stack.pushPathByName('cities', 0) })
+                  MyPage({ weather: this.weather, atmosphere: this.chat.atmosphere,
+                    cities: () => this.stack.pushPathByName('cities', 0) })
                 }
               }.width('100%').height('100%').padding({ bottom: 64 })
             }
