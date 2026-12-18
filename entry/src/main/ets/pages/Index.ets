@@ -18,6 +18,7 @@ import { WritingPage } from './WritingPage';
 import { WritingArgs, WritingSource } from '../model/Writing';
 import { ReviewPage } from './ReviewPage';
 import { MyPage } from './MyPage';
+import { ModelPage } from './ModelPage';
 import { CalendarDrawer } from '../components/CalendarDrawer';
 import { KeyboardAvoidMode, window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -136,8 +137,10 @@ struct Index {
       ForecastPage({ vm: this.weather, stack: this.stack })
     } else if (name === 'tree') {
       TreeHolePage({ vm: this.chat, stack: this.stack, source: param as WritingSource })
+    } else if (name === 'model') {
+      ModelPage({ chat: this.chat, stack: this.stack })
     } else if (name === 'writing') {
-      WritingPage({ args: param as WritingArgs, diary: this.vm, stack: this.stack, weather: this.weather.snapshot() })
+      WritingPage({ args: param as WritingArgs, diary: this.vm, chat: this.chat, stack: this.stack, weather: this.weather.snapshot() })
     }
   }
 
@@ -209,7 +212,8 @@ struct Index {
                     tag: (label: string) => this.stack.pushPathByName('filtered', new JournalFilter(label)),
                     date: (date: string) => this.stack.pushPathByName('filtered', new JournalFilter('', date)) })
                 } else {
-                  MyPage({ weather: this.weather, atmosphere: this.chat.atmosphere,
+                  MyPage({ weather: this.weather, atmosphere: this.chat.atmosphere, chat: this.chat,
+                    model: () => this.stack.pushPathByName('model', 0),
                     cities: () => this.stack.pushPathByName('cities', 0) })
                 }
               }.width('100%').height('100%').padding({ bottom: 64 })

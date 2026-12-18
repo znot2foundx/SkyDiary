@@ -48,11 +48,13 @@ export struct IconButton {
 export struct TopBar {
   @Param title: string = '';
   @Event back: () => void = () => {};
+  @Event hold: () => void = () => {};
 
   build() {
     Row() {
       IconButton({ icon: $r('app.media.ic_back'), label: '返回', action: this.back })
       Text(this.title).fontSize(19).fontWeight(FontWeight.Medium).fontColor(Theme.ink).margin({ left: 4 })
+        .gesture(LongPressGesture().onAction(() => this.hold()))
     }
   }
 }

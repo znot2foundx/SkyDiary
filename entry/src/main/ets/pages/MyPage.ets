@@ -2,14 +2,18 @@ import { AtmosphereViewModel } from '../viewmodel/AtmosphereViewModel';
 import { Theme } from '../constants/Theme';
 import { ChatService } from '../service/ChatService';
 import { WeatherViewModel } from '../viewmodel/WeatherViewModel';
+import { ChatViewModel } from '../viewmodel/ChatViewModel';
+import { HistoryChoice } from '../components/HistoryChoice';
 
 @ComponentV2
 export struct MyPage {
   @Require @Param weather: WeatherViewModel;
   @Require @Param atmosphere: AtmosphereViewModel;
+  @Require @Param chat: ChatViewModel;
+  @Event model: () => void = () => {};
   @Event cities: () => void = () => {};
   @Local checking: boolean = false;
-  @Local profile: string = '使用相连电脑上的 Ollama。检查连接只核对服务与模型，不发送聊天或日记。';
+  @Local profile: string = '检查本地服务不发送日记和聊天。';
 
   private async checkModel(): Promise<void> {
     if (this.checking) return;
@@ -50,17 +54,29 @@ export struct MyPage {
             Image($r('app.media.ic_tree')).width(23).height(23).colorFilter(Theme.tint(Theme.accent))
             Text('树洞模型').fontSize(17).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
             Blank()
-            Button(this.checking ? '检查中…' : '检查连接').height(34).fontSize(14).fontColor(Theme.accent)
+            Button(this.checking ? '检查中…' : '检查本地').height(34).fontSize(14).fontColor(Theme.accent)
               .backgroundColor(Theme.mint).enabled(!this.checking).onClick(() => this.checkModel())
           }.width('100%')
           Text(this.profile).fontColor(Theme.soft).fontSize(14).lineHeight(22)
+          Divider().color(Theme.line)
+          Row() {
+            Text('试聊与 API 配置').fontSize(15).fontColor(Theme.ink)
+            Text(this.chat.receiver || '本地 Ollama').layoutWeight(1).fontSize(13).textAlign(TextAlign.End)
+              .fontColor(Theme.soft).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            Image($r('app.media.ic_right')).height(16).width(16).margin({ left: 5 })
+          }.height(36).width('100%').onClick(() => this.model())
         }.width('100%').alignItems(HorizontalAlign.Start).padding(18).borderRadius(Theme.corner)
         .backgroundColor(Theme.white)
         Column({ space: 10 }) {
           Row({ space: 10 }) {
             Image($r('app.media.ic_starry')).width(23).height(23)
-            Text('短暂氛围').fontSize(17).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
+            Text('晴空与树洞').fontSize(17).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
           }
+          HistoryChoice({ chat: this.chat, full: true })
+          if (this.chat.warning) {
+            Text(this.chat.warning).fontColor(Theme.red).fontSize(13)
+          }
+          Divider().color(Theme.line)
           Row() {
             Text('允许 AI 切换氛围').fontSize(15).fontColor(Theme.ink)
             Blank()
@@ -68,7 +84,7 @@ export struct MyPage {
               .selectedColor(Theme.accent).accessibilityText('允许 AI 切换氛围')
               .onChange((value: boolean) => this.atmosphere.setAutomatic(value))
           }.width('100%')
-          Text('在树洞里试试说“想看看星星”。关闭后仍可手动预览，画面不会改变日记里的天气。')
+          Text('晴空会偶尔随聊天变换湖景。也可以说“想看看星星”或“恢复原样”。长按树洞或编辑器标题可立即恢复。')
             .fontColor(Theme.soft).fontSize(14).lineHeight(22)
           Divider().color(Theme.line)
           Row() {
@@ -78,7 +94,7 @@ export struct MyPage {
               .selectedColor(Theme.accent).accessibilityText('减少动态效果')
               .onChange((value: boolean) => this.atmosphere.setReduced(value))
           }.width('100%')
-          Text('只显示静态底色。氛围默认持续 15 秒，离开页面就恢复。')
+          Text('开启后仅显示静态底色。画面不改变日记里的天气。')
             .fontColor(Theme.soft).fontSize(14).lineHeight(22)
           if (this.atmosphere.storageError) {
             Text('氛围偏好暂时无法保存。').fontSize(14).fontColor(Theme.red)
@@ -97,7 +113,7 @@ export struct MyPage {
             .fontColor(Theme.soft).fontSize(14).lineHeight(24)
           Text('open-meteo.com  ·  CC BY 4.0').fontColor(Theme.accent).fontSize(13)
           Divider().color(Theme.line)
-          Text('树洞将输入和最近最多 6 轮聊天交给相连电脑上的本地 AI。默认临时聊天，也可开启加密保存。')
+          Text('树洞向当前模型发送输入和最近最多 6 轮对话。外部模型需主动启用，设备仅临时保留外部会话，服务商的数据政策可能不同。')
             .fontColor(Theme.soft).fontSize(14).lineHeight(24)
           Text('选段问答、润色、草稿整理与回信，每次只发送你确认的内容，不进入聊天记录。编辑中的草稿在本机加密暂存，可在日记页的草稿箱移除。')
             .fontColor(Theme.soft).fontSize(14).lineHeight(24)

@@ -35,11 +35,11 @@ export default function atmosphereTest() {
       const turn = new ChatTurn('听雨', response.reply, 1);
       expect(JSON.stringify(turn)).assertEqual('{"question":"听雨","answer":"好","time":1}');
     });
-    it('manualChangeWinsOverLateReply', 0, () => {
+    it('newChoiceWinsOverLateReply', 0, () => {
       const vm = new AtmosphereViewModel();
       const ticket = vm.ticket();
-      vm.preview(SUNSHINE);
-      vm.preview(LIGHT_RAIN);
+      vm.accept(vm.ticket(), new Atmosphere(SUNSHINE));
+      vm.accept(vm.ticket(), new Atmosphere(LIGHT_RAIN));
       vm.accept(ticket, new Atmosphere(STARRY_SKY));
       expect(vm.current?.type).assertEqual(LIGHT_RAIN);
       expect(vm.remaining).assertEqual(15);
@@ -49,15 +49,30 @@ export default function atmosphereTest() {
       expect(vm.current === undefined).assertTrue();
       expect(vm.remaining).assertEqual(0);
     });
-    it('automaticOffAllowsManualPreviewOnly', 0, () => {
+    it('automaticOffAndReducedMotion', 0, () => {
       const vm = new AtmosphereViewModel();
       vm.setAutomatic(false);
       vm.accept(vm.ticket(), new Atmosphere(SUNSHINE));
       expect(vm.current === undefined).assertTrue();
       vm.setReduced(true);
-      vm.preview(LIGHT_RAIN);
+      vm.setAutomatic(true);
+      vm.accept(vm.ticket(), new Atmosphere(LIGHT_RAIN));
       expect(vm.current?.type).assertEqual(LIGHT_RAIN);
       expect(vm.reduced).assertTrue();
+      vm.reset();
+    });
+    it('subtleChangesHaveACooldownButExplicitRequestsOverrideIt', 0, () => {
+      const vm = new AtmosphereViewModel();
+      vm.accept(vm.ticket(), new Atmosphere(SUNSHINE), true, 10);
+      expect(vm.current?.type).assertEqual(SUNSHINE);
+      vm.reset();
+      vm.accept(vm.ticket(), new Atmosphere(STARRY_SKY), true, 55000);
+      expect(vm.current === undefined).assertTrue();
+      vm.accept(vm.ticket(), new Atmosphere(LIGHT_RAIN), false, 55000);
+      expect(vm.current?.type).assertEqual(LIGHT_RAIN);
+      vm.reset();
+      vm.accept(vm.ticket(), new Atmosphere(STARRY_SKY), true, 120000);
+      expect(vm.current?.type).assertEqual(STARRY_SKY);
       vm.reset();
     });
     it('resetAndZeroHaveNoTimer', 0, () => {

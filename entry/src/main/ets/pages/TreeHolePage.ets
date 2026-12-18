@@ -1,4 +1,4 @@
-import { AtmosphereBar } from '../components/AtmosphereBar';
+import { HistoryChoice } from '../components/HistoryChoice';
 import { AtmosphereLayer } from '../components/AtmosphereLayer';
 import { IconButton, TopBar } from '../components/Common';
 import { Theme } from '../constants/Theme';
@@ -13,23 +13,20 @@ export struct TreeHolePage {
   @Require @Param stack: NavPathStack;
   @Require @Param source: WritingSource;
   private scroller: Scroller = new Scroller();
+  private returningToPaper: boolean = false;
 
-  private confirmHistory(): void {
-    const keep = this.vm.keep;
-    this.getUIContext().showAlertDialog({
-      title: keep ? '关闭聊天保存？' : '在设备上保存聊天？',
-      message: keep ? '将删除设备上已保存的聊天。本次对话仍可继续，重启后消失。' :
-        '当前及之后的对话会加密保存在设备上，最多保留最近 40 轮。下次打开可接着聊。',
-      primaryButton: { value: '取消', action: () => {} },
-      secondaryButton: { value: keep ? '关闭并删除' : '开启保存', fontColor: keep ? Theme.red : Theme.accent,
-        action: () => this.vm.toggleHistory() }
-    });
+  private leave(): void {
+    // An explicit request from the editor can continue there, on the same
+    // timer. Normal back navigation always clears the scene.
+    this.returningToPaper = this.source.editorIndex >= 0 && !this.vm.pending && this.vm.forEditor();
+    this.stack.pop();
   }
 
   private confirmClear(): void {
     this.getUIContext().showAlertDialog({
       title: '清空树洞？',
-      message: '将清空对话、已保存的聊天和输入框里的文字。日记不会受影响。',
+      message: this.vm.receiver ? '将清空当前外部会话和输入框，不影响原来的本地会话。' :
+        '将清空对话、已保存的聊天和输入框里的文字。日记不会受影响。',
       primaryButton: { value: '取消', action: () => {} },
       secondaryButton: { value: '清空', fontColor: Theme.red, action: () => this.vm.clear() }
     });
@@ -38,15 +35,9 @@ export struct TreeHolePage {
   @Builder
   header() {
     Row() {
-      TopBar({ title: '树洞', back: () => this.stack.pop() })
+      TopBar({ title: '树洞', back: () => this.leave(), hold: () => this.vm.atmosphere.dismiss() })
       Blank()
-      Row({ space: 5 }) {
-        Image($r('app.media.ic_lock')).width(15).height(15).colorFilter(Theme.tint(Theme.accent))
-        Text(this.vm.keep ? '本机保存' : '仅本次').fontSize(13).fontColor(Theme.accent)
-        Image($r('app.media.ic_right')).width(12).height(12)
-      }.height(34).padding({ left: 12, right: 9 }).backgroundColor(this.vm.keep ? Theme.sand : Theme.white)
-      .borderRadius(20).enabled(this.vm.storageReady && !this.vm.saving && !this.vm.waiting)
-      .accessibilityGroup(true).accessibilityDescription('更改聊天保存方式').onClick(() => this.confirmHistory())
+      HistoryChoice({ chat: this.vm })
       IconButton({ icon: $r('app.media.ic_trash'), label: '清空树洞',
         action: () => {
           if (!this.vm.saving) this.confirmClear();
@@ -78,11 +69,7 @@ export struct TreeHolePage {
       }.width('100%').padding(14).alignItems(HorizontalAlign.Start).borderRadius(18)
       .backgroundColor(this.vm.atmosphere.current ? '#EFFFFFFF' : Color.Transparent)
       if (!this.vm.draft && (!this.vm.atmosphere.current || this.vm.atmosphere.reduced)) {
-        if (this.vm.atmosphere.automatic) {
-          this.suggestion($r('app.media.ic_starry'), '可以让我看看星星吗？')
-        } else {
-          this.suggestion($r('app.media.weather_sun'), '想和你分享今天的一件小事')
-        }
+        this.suggestion($r('app.media.weather_sun'), '想和你分享今天的一件小事')
         this.suggestion($r('app.media.weather_rain'), '我想说说话，请先听我讲')
         this.suggestion($r('app.media.weather_part'), '今天的日记，可以从哪里写起？')
       }
@@ -98,7 +85,8 @@ export struct TreeHolePage {
       Text(text).constraintSize({ maxWidth: '82%' }).fontSize(16).lineHeight(25)
         .copyOption(CopyOptions.InApp).fontColor(mine ? Theme.white : Theme.ink)
         .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-        .backgroundColor(mine ? Theme.accent : Theme.white)
+        .backgroundColor(mine ? this.vm.atmosphere.ink : this.vm.atmosphere.paper)
+        .animation({ duration: this.vm.atmosphere.reduced ? 0 : 470 })
         .borderRadius({ topLeft: mine ? 19 : 4, topRight: mine ? 4 : 19, bottomLeft: 19, bottomRight: 19 })
     }.width('100%').alignItems(VerticalAlign.Top).justifyContent(mine ? FlexAlign.End : FlexAlign.Start)
   }
@@ -154,7 +142,8 @@ export struct TreeHolePage {
       if (this.source.body.trim() || this.vm.turns.length > 0) {
         this.writingActions()
       }
-      Text('普通聊天只发送对话给相连电脑，不附日记。').fontSize(12).fontColor(Theme.soft)
+      Text(this.vm.receiver ? '仅聊天发给 ' + this.vm.receiver : '普通聊天只发送对话给相连电脑，不附日记。')
+        .fontSize(12).fontColor(Theme.soft)
       Row({ space: 10 }) {
         TextArea({ text: this.vm.draft, placeholder: this.vm.failure ? '请修改或重试' : (this.vm.pending ? '等待回复…' : '想说点什么？') })
           .id('treeInput').maxLength(MAX_INPUT).fontSize(16).fontColor(Theme.ink).lineHeight(23)
@@ -166,7 +155,7 @@ export struct TreeHolePage {
           Button('停止').fontSize(15).height(44).fontColor(Theme.accent).backgroundColor(Theme.sand)
             .onClick(() => this.vm.stop())
         } else {
-          Button('发送').id('treeSend').fontSize(15).height(44).backgroundColor(Theme.accent)
+          Button('发送').id('treeSend').fontSize(15).height(44).backgroundColor(this.vm.atmosphere.ink)
             .enabled(!this.vm.saving && !this.vm.pending && this.vm.draft.trim().length > 0)
             .onClick(() => {
               this.getUIContext().getFocusController().clearFocus();
@@ -189,7 +178,6 @@ export struct TreeHolePage {
         Column() {
           Column() {
             this.header()
-            AtmosphereBar({ vm: this.vm.atmosphere })
           }.width('100%').backgroundColor(this.vm.atmosphere.current ? '#E6F2F7F7' : Color.Transparent)
           .borderRadius({ bottomLeft: 23, bottomRight: 23 })
           if (this.vm.warning) {
@@ -224,10 +212,13 @@ export struct TreeHolePage {
         }.width('100%').height('100%')
       }.width('100%').height('100%').linearGradient({ angle: 180,
         colors: [['#E0EEF1', 0], ['#F6F8F7', 0.55], ['#E7F0F0', 1]] })
-    }.hideTitleBar(true).onWillHide(() => {
-      this.vm.atmosphere.reset();
+    }.hideTitleBar(true).onBackPressed(() => {
+      this.leave();
+      return true;
+    }).onWillHide(() => {
+      if (!this.returningToPaper) this.vm.atmosphere.reset();
     }).onWillDisappear(() => {
-      this.vm.stop();
+      if (!this.returningToPaper) this.vm.stop();
     })
   }
 }

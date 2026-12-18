@@ -15,23 +15,25 @@ export class ChatTurn {
   }
 }
 
-interface ChatMessage {
+export interface ChatMessage {
   role: string;
   content: string;
 }
 
-interface ChatRequest {
+export interface ChatRequest {
   scene: string;
   messages: ChatMessage[];
 }
 
 interface ChatResponse {
   reply: string;
+  ambient?: boolean;
   uiEffect?: EffectSuggestion;
 }
 
 export interface ChatResult {
   reply: string;
+  ambient?: boolean;
   uiEffect?: Atmosphere;
 }
 
@@ -77,7 +79,7 @@ export function readChatResponse(raw: string): ChatResult {
   if (!data || typeof data.reply !== 'string' || data.reply.length > 1600 || !data.reply.trim()) {
     throw new Error('回复内容无效');
   }
-  return { reply: data.reply.trim(), uiEffect: validateEffect(data.uiEffect) };
+  return { reply: data.reply.trim(), uiEffect: validateEffect(data.uiEffect), ambient: data.ambient === true };
 }
 
 export function chatFailure(status: number): string {

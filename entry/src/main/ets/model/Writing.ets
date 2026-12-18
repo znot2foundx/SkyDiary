@@ -63,7 +63,7 @@ export class WritingArgs {
   }
 }
 
-interface WritingRequest {
+export interface WritingRequest {
   version: number;
   scene: string;
   consent: boolean;

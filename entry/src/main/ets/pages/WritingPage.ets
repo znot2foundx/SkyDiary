@@ -7,11 +7,15 @@ import { dayKey } from '../utils/Calendar';
 import { notice } from '../utils/Notice';
 import { WritingViewModel } from '../viewmodel/WritingViewModel';
 import { DiaryViewModel } from '../viewmodel/DiaryViewModel';
+import { ChatViewModel } from '../viewmodel/ChatViewModel';
+import { ProviderConfig } from '../model/Provider';
 
 @ComponentV2
 export struct WritingPage {
   @Require @Param args: WritingArgs;
   @Require @Param diary: DiaryViewModel;
+  @Require @Param chat: ChatViewModel;
+  private recipient?: ProviderConfig;
   @Require @Param stack: NavPathStack;
   @Param weather: string = '';
   @Local vm: WritingViewModel = new WritingViewModel();
@@ -23,6 +27,7 @@ export struct WritingPage {
   private scroller: Scroller = new Scroller();
 
   aboutToAppear(): void {
+    this.recipient = this.chat.target();
     this.material = this.args.source.selection || this.args.source.body;
     this.preview = this.args.scene !== 'draft';
   }
@@ -66,7 +71,11 @@ export struct WritingPage {
       return;
     }
     this.getUIContext().getFocusController().clearFocus();
-    await this.vm.submit(this.args.scene, this.material, this.question);
+    if (this.chat.target() !== this.recipient) {
+      notice(this.getUIContext(), '接收方已改变，请重新打开预览');
+      return;
+    }
+    await this.vm.submit(this.args.scene, this.material, this.question, this.recipient);
     this.scroller.scrollEdge(Edge.Top);
   }
 
@@ -142,7 +151,8 @@ export struct WritingPage {
         Text('仅这一次').fontColor(Theme.accent).fontSize(15).fontWeight(FontWeight.Medium)
       }
       Text('确认后，只将下方文字' + (this.args.scene === 'excerpt' ? '和问题' : '') +
-        '发送给相连电脑上的 AI。不会写入树洞聊天记录。').fontColor(Theme.soft).fontSize(14).lineHeight(23)
+        '发送给' + (this.chat.receiver || '相连电脑上的本地 AI') + '。不会写入树洞聊天记录。')
+        .fontColor(Theme.soft).fontSize(14).lineHeight(23)
     }.width('100%').padding(17).alignItems(HorizontalAlign.Start).backgroundColor(Theme.mint).borderRadius(18)
     Row() {
       Text('本次分享').fontSize(16).fontWeight(FontWeight.Medium).fontColor(Theme.ink)

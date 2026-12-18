@@ -1,4 +1,6 @@
 import { http } from '@kit.NetworkKit';
+import { ProviderConfig } from '../model/Provider';
+import { CompatibleService } from './CompatibleService';
 import { ChatResult, chatFailure, describeModel, readChatResponse } from '../model/Chat';
 
 // 模拟器回环端口经 hdc rport 转到开发机。离线时不切换到第三方服务。
@@ -6,6 +8,7 @@ const ADDRESS: string = 'http://127.0.0.1:18763/api/';
 
 export class ChatService {
   private active?: http.HttpRequest;
+  private compatible: CompatibleService = new CompatibleService();
 
   async check(): Promise<string> {
     const request = http.createHttp();
@@ -25,16 +28,19 @@ export class ChatService {
   }
 
   cancel(): void {
+    this.compatible.cancel();
     const request = this.active;
     this.active = undefined;
     request?.destroy();
   }
 
-  async write(body: string): Promise<string> {
+  async write(body: string, config?: ProviderConfig): Promise<string> {
+    if (config) return (await this.compatible.run(config, body, true)).reply;
     return (await this.request(body, 'writing')).reply;
   }
 
-  async chat(body: string): Promise<ChatResult> {
+  async chat(body: string, config?: ProviderConfig): Promise<ChatResult> {
+    if (config) return this.compatible.run(config, body, false);
     return this.request(body, 'chat');
   }
 

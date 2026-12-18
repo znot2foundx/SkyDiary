@@ -1,6 +1,7 @@
 import { preferences } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
-import { Atmosphere, RESET, validateEffect } from '../model/Atmosphere';
+import { Atmosphere, RESET, STARRY_SKY, SUNSHINE, validateEffect } from '../model/Atmosphere';
+import { Theme } from '../constants/Theme';
 
 @ObservedV2
 export class AtmosphereViewModel {
@@ -12,6 +13,21 @@ export class AtmosphereViewModel {
   private prefs?: preferences.Preferences;
   private timer: number = -1;
   private revision: number = 0;
+  private quietUntil: number = 0;
+
+  @Computed
+  get ink(): string {
+    if (!this.current) return Theme.accent;
+    if (this.current.type === STARRY_SKY) return '#30365F';
+    return this.current.type === SUNSHINE ? '#885435' : '#365E80';
+  }
+
+  @Computed
+  get paper(): string {
+    if (!this.current) return Theme.white;
+    if (this.current.type === STARRY_SKY) return '#F3F2FF';
+    return this.current.type === SUNSHINE ? '#FFFAEB' : '#F1F8FF';
+  }
 
   init(context: common.Context): void {
     try {
@@ -50,18 +66,22 @@ export class AtmosphereViewModel {
     return this.automatic ? this.revision : -1;
   }
 
-  accept(ticket: number, effect?: Atmosphere): void {
-    if (!effect || !this.automatic || ticket !== this.revision) return;
-    this.play(effect);
+  accept(ticket: number, effect?: Atmosphere, ambient: boolean = false, now: number = Date.now()): Atmosphere | undefined {
+    if (!effect || !this.automatic || ticket !== this.revision) return undefined;
+    if (ambient && (now < this.quietUntil || this.current || effect.type === RESET)) return undefined;
+    const safe = validateEffect(effect);
+    if (!safe) return undefined;
+    this.quietUntil = now + 60000;
+    this.play(safe);
+    return this.current;
   }
 
-  preview(type: string): void {
-    this.play(new Atmosphere(type));
+  dismiss(): void {
+    this.quietUntil = Date.now() + 60000;
+    this.reset();
   }
 
-  private play(input: Atmosphere): void {
-    const effect = validateEffect(input);
-    if (!effect) return;
+  private play(effect: Atmosphere): void {
     this.reset();
     if (effect.type === RESET || effect.intensity === 0) return;
     this.current = effect;

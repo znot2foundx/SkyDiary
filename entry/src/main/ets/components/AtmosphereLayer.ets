@@ -98,7 +98,7 @@ export struct AtmosphereLayer {
         .opacity((1 - (this.vm.current?.intensity ?? 1)) * 0.45)
     }.width('100%').height('100%').clip(true)
     .backgroundColor(type === STARRY_SKY ? '#374F6B' : (type === LIGHT_RAIN ? '#91ACBD' : '#9EBED5'))
-    .transition(TransitionEffect.OPACITY.animation({ duration: 380, curve: Curve.EaseInOut }))
+    .transition(TransitionEffect.OPACITY.animation({ duration: 650, curve: Curve.EaseInOut }))
   }
 
   build() {

@@ -1,4 +1,3 @@
-import { AtmosphereBar } from '../components/AtmosphereBar';
 import { AtmosphereLayer } from '../components/AtmosphereLayer';
 import { AtmosphereViewModel } from '../viewmodel/AtmosphereViewModel';
 import { Diary, EditorArgs, parseTags } from '../model/Diary';
@@ -278,14 +277,14 @@ export struct DiaryEditor {
         Column() {
           Column() {
             Row() {
-              TopBar({ title: this.args.id ? '编辑日记' : '写日记', back: () => this.exitEditor() })
+              TopBar({ title: this.args.id ? '编辑日记' : '写日记', back: () => this.exitEditor(),
+                hold: () => this.atmosphere.dismiss() })
               Blank()
               IconButton({ icon: $r('app.media.ic_tree'), label: '树洞', tint: Theme.accent,
                 action: () => this.assist('tree') })
               Button(this.vm.writing ? '保存中' : '保存').height(38).fontSize(15)
                 .backgroundColor(Theme.accent).enabled(!this.vm.writing && !this.closing && !this.recovery).onClick(() => this.save())
             }.width('100%').padding({ left: 5, right: Theme.edge, top: 8, bottom: 8 })
-            AtmosphereBar({ vm: this.atmosphere })
           }.width('100%').backgroundColor(this.atmosphere.current ? '#ECF7FAFA' : Color.Transparent)
           .borderRadius({ bottomLeft: 23, bottomRight: 23 })
           if (this.recovery) {
@@ -370,7 +369,7 @@ export struct DiaryEditor {
                     Text(this.content.length + ' / 10000').fontSize(12).fontColor(Theme.faint)
                   }.width('100%')
                 }.padding({ left: 18, right: 18, bottom: 15 })
-                .backgroundColor(this.atmosphere.current ? '#E0FFFFFF' : Theme.white)
+                .backgroundColor(this.atmosphere.current ? '#E0' + this.atmosphere.paper.slice(1) : Theme.white)
                 .borderRadius(Theme.corner).width('100%')
               }.padding({ left: Theme.edge, right: Theme.edge, bottom: 22 })
               .width('100%').alignItems(HorizontalAlign.Start)

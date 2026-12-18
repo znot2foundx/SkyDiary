@@ -4,6 +4,7 @@ import chatTest from './Chat.test';
 import writingTest from './Writing.test';
 import atmosphereTest from './Atmosphere.test';
 import reviewTest from './Review.test';
+import providerTest from './Provider.test';
 
 export default function testsuite() {
   diaryTest();
@@ -12,4 +13,5 @@ export default function testsuite() {
   writingTest();
   atmosphereTest();
   reviewTest();
+  providerTest();
 }
