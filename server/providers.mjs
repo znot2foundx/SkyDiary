@@ -19,26 +19,64 @@ function options(scene) {
   };
 }
 
+// The installed Qwen3 4B template defaults to long responses. Use the model's
+// ChatML format with a constrained JSON reply, escaping reserved delimiters.
+export function qwenRequest(messages, scene) {
+  const draft = scene === 'draft';
+  const instruction = draft ? '请分别把短标题写进 title，第一人称正文写进 reply。不要在正文重复标题。' :
+    '只返回一个 JSON 对象，reply 字段是可以直接发给用户的中文正文。';
+  const lines = messages.map(({ role, content }) => {
+    if (!['user', 'assistant', 'system'].includes(role)) throw new Error('invalid_role');
+    const safe = content.replaceAll('<|', '＜|').replaceAll('|>', '|＞');
+    const format = role === 'system' ? instruction : '';
+    return '<|im_start|>' + role + '\n' + safe + format + '<|im_end|>\n';
+  });
+  return {
+    raw: true,
+    prompt: lines.join('') + '<|im_start|>assistant\n<think>\n\n</think>\n\n',
+    format: { type: 'object', properties: { ...(draft ? { title: { type: 'string' } } : {}), reply: { type: 'string' } },
+      required: draft ? ['title', 'reply'] : ['reply'], additionalProperties: false }
+  };
+}
+
+export function qwenReply(data, scene) {
+  try {
+    const result = JSON.parse(data.response);
+    const draft = scene === 'draft';
+    if (Object.keys(result).length !== (draft ? 2 : 1) || typeof result.reply !== 'string' || !result.reply.trim()) return '';
+    if (draft && (typeof result.title !== 'string' || !result.title.trim() ||
+        result.title.length > 60 || /[\r\n]/.test(result.title))) return '';
+    const text = draft ? result.title.trim() + '\n' + result.reply.trim() : result.reply;
+    if (/<\/?think>|<\|im_|^\s*(?:首先[，,]用户|用户(?:要求|说[：:])|我需要(?:遵守|根据))/im.test(text)) return '';
+    return text;
+  } catch {
+    return '';
+  }
+}
+
 async function generate(messages, signal, scene) {
   const settings = options(scene);
-  const result = await fetch('http://127.0.0.1:11434/api/chat', {
+  const structured = /^qwen3:4b$/i.test(model);
+  const result = await fetch('http://127.0.0.1:11434/api/' + (structured ? 'generate' : 'chat'), {
     method: 'POST', signal, redirect: 'error',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model, messages, stream: false, keep_alive: '5m',
-      ...(/^qwen3/i.test(model) ? { think: false } : {}),
-      options: { num_ctx: scene === 'free_chat' ? 4096 : 6144, num_predict: settings.maxTokens,
-        repeat_penalty: 1.12, temperature: settings.temperature }
+      model, stream: false, keep_alive: '5m',
+      ...(structured ? qwenRequest(messages, scene) : { messages }),
+      options: { num_ctx: 4096, num_predict: settings.maxTokens,
+        repeat_penalty: 1.08, temperature: settings.temperature }
     })
   });
   if (!result.ok) throw new Error('model_unavailable');
   const data = await result.json();
-  return data.done_reason === 'length' ? '' : data.message?.content;
+  if (data.done_reason === 'length') return '';
+  return structured ? qwenReply(data, scene) : data.message?.content;
 }
 
 export async function localModel(messages, signal, scene) {
-  // 老版本千问需要格式示例。新版只给任务本身，降低复制示例的概率。
-  const prepared = /^qwen:/i.test(model) ? withExamples(messages, scene) : messages;
+  // 闲聊仅在有明确对话意图时用短示例，写作材料不混入其它场景。
+  const prepared = /^qwen:/i.test(model) || (model === 'qwen3:4b' && scene === 'free_chat')
+    ? withExamples(messages, scene) : messages;
   const text = await generate(prepared, signal, scene);
   if (scene !== 'free_chat' || !echoesUser(messages, text)) return text;
   // 仅自由聊天近乎逐字复读时再尝试一次，沿用原超时，不重发日记。
