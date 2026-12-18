@@ -1,4 +1,5 @@
 import { weatherKind } from './Sky';
+import { Draft } from './Writing';
 
 export class Diary {
   id: number = 0;
@@ -10,9 +11,12 @@ export class Diary {
   pinned: boolean = false;
   createdAt: number = 0;
   updatedAt: number = 0;
+  letter: string = '';
+  letterVersion: number = 0;
 }
 
 export class EditorArgs {
+  seed?: Draft;
   id: number;
   date: string;
   weather: string;

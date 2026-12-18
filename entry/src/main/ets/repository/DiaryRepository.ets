@@ -2,6 +2,7 @@ import { relationalStore } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { Diary, parseTags } from '../model/Diary';
+import { Draft } from '../model/Writing';
 
 const TABLE: string = 'diary';
 const CREATE_DIARY: string = `CREATE TABLE IF NOT EXISTS diary (
@@ -50,6 +51,16 @@ export class DiaryRepository {
       if (!fields.includes('pinned')) {
         await db.executeSql('ALTER TABLE diary ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0');
       }
+      if (!fields.includes('letter')) {
+        await db.executeSql("ALTER TABLE diary ADD COLUMN letter TEXT NOT NULL DEFAULT ''");
+      }
+      if (!fields.includes('letter_version')) {
+        await db.executeSql('ALTER TABLE diary ADD COLUMN letter_version INTEGER NOT NULL DEFAULT 0');
+      }
+      await db.executeSql('CREATE TABLE IF NOT EXISTS draft (' +
+        'slot TEXT PRIMARY KEY, diary_id INTEGER NOT NULL, data TEXT NOT NULL, changed INTEGER NOT NULL)');
+      await db.executeSql('CREATE TRIGGER IF NOT EXISTS clear_diary_draft AFTER DELETE ON diary ' +
+        'BEGIN DELETE FROM draft WHERE diary_id=OLD.id; END');
       this.store = db;
     } catch (err) {
       throw this.failure('初始化', err.code);
@@ -68,7 +79,7 @@ export class DiaryRepository {
     const rows: Diary[] = [];
     try {
       result = await this.database().querySql(
-        'SELECT id, title, content, tags, day, weather, created_at, updated_at, pinned FROM diary ' +
+        'SELECT id, title, content, tags, day, weather, created_at, updated_at, pinned, letter, letter_version FROM diary ' +
         'ORDER BY day DESC, created_at DESC, id DESC');
       while (result.goToNextRow()) {
         const row = new Diary();
@@ -81,6 +92,8 @@ export class DiaryRepository {
         row.createdAt = result.getLong(6);
         row.updatedAt = result.getLong(7);
         row.pinned = result.getLong(8) === 1;
+        row.letter = result.getString(9);
+        row.letterVersion = result.getLong(10);
         rows.push(row);
       }
     } catch (err) {
@@ -95,7 +108,80 @@ export class DiaryRepository {
     return rows;
   }
 
-  async save(entry: Diary): Promise<number> {
+  async drafts(): Promise<Draft[]> {
+    const drafts: Draft[] = [];
+    let result: relationalStore.ResultSet | undefined = undefined;
+    try {
+      result = await this.database().querySql('SELECT data FROM draft ORDER BY changed DESC');
+      while (result.goToNextRow()) {
+        try {
+          const d = JSON.parse(result.getString(0)) as Draft;
+          if (d && typeof d.content === 'string' && typeof d.key === 'string' && d.key) drafts.push(d);
+        } catch {
+          hilog.warn(0x0000, 'SkyDiary', '跳过损坏的草稿');
+        }
+      }
+    } catch (err) {
+      throw this.failure('读取草稿', err.code);
+    } finally {
+      try {
+        result?.close();
+      } catch {
+        hilog.warn(0x0000, 'SkyDiary', '无法释放草稿查询结果');
+      }
+    }
+    return drafts;
+  }
+
+  async storeDraft(d: Draft): Promise<void> {
+    try {
+      await this.database().executeSql('INSERT OR REPLACE INTO draft(slot,diary_id,data,changed) VALUES(?,?,?,?)',
+        [d.key, d.diaryId, JSON.stringify(d), d.changed]);
+    } catch (err) {
+      throw this.failure('暂存', err.code);
+    }
+  }
+
+  async discard(key: string): Promise<void> {
+    try {
+      await this.database().executeSql('DELETE FROM draft WHERE slot=?', [key]);
+    } catch (err) {
+      throw this.failure('移除草稿', err.code);
+    }
+  }
+
+  async saveLetter(id: number, version: number, text: string): Promise<void> {
+    const where = new relationalStore.RdbPredicates(TABLE).equalTo('id', id).equalTo('updated_at', version);
+    const values: relationalStore.ValuesBucket = { letter: text, letter_version: text ? version : 0 };
+    try {
+      if (await this.database().update(values, where) !== 1) throw new Error('日记已变化，请重新打开');
+    } catch {
+      throw new Error('无法保存回信');
+    }
+  }
+
+  // 正式写入与清除对应草稿必须同时成功。
+  async save(entry: Diary, slot: string): Promise<number> {
+    const db = this.database();
+    let started = false;
+    try {
+      db.beginTransaction();
+      started = true;
+      const id = await this.writeEntry(entry);
+      await this.discard(slot);
+      db.commit();
+      return id;
+    } catch {
+      try {
+        if (started) db.rollBack();
+      } catch {
+        throw new Error('请重新打开日记确认保存状态');
+      }
+      throw new Error('无法保存日记');
+    }
+  }
+
+  private async writeEntry(entry: Diary): Promise<number> {
     const data: relationalStore.ValuesBucket = {
       title: entry.title,
       content: entry.content,

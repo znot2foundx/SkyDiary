@@ -9,6 +9,7 @@ export struct DiaryList {
   @Require @Param vm: DiaryViewModel;
   @Event open: (id: number) => void = () => {};
   @Event create: () => void = () => {};
+  @Event drafts: () => void = () => {};
   @Local keyword: string = '';
   @Local filter: string = '';
 
@@ -22,7 +23,12 @@ export struct DiaryList {
       Row() {
         Text('我的日记').fontSize(26).fontWeight(FontWeight.Bold).fontColor(Theme.ink)
         Blank()
-        Text('共 ' + this.results.length + ' 篇').fontSize(14).fontColor(Theme.soft)
+        if (this.vm.drafts.length > 0) {
+          Button('草稿箱 ' + this.vm.drafts.length).fontSize(13).height(36).fontColor(Theme.accent)
+            .backgroundColor(Theme.mint).onClick(() => this.drafts())
+        } else {
+          Text('共 ' + this.results.length + ' 篇').fontSize(14).fontColor(Theme.soft)
+        }
         Button('写日记').height(36).fontSize(14).margin({ left: 12 }).backgroundColor(Theme.accent)
           .onClick(() => this.create())
       }.width('100%')

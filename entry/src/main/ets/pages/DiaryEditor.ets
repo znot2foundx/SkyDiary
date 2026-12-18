@@ -1,4 +1,5 @@
 import { Diary, EditorArgs, parseTags } from '../model/Diary';
+import { Draft, WritingSource, WritingArgs, appendText } from '../model/Writing';
 import { weatherKind, weatherOnDate } from '../model/Sky';
 import { DiaryViewModel } from '../viewmodel/DiaryViewModel';
 import { IconButton, SkyPicker, TopBar } from '../components/Common';
@@ -17,6 +18,15 @@ export struct DiaryEditor {
   @Local tags: string = '';
   @Local pinned: boolean = false;
   @Local date: string = dayKey();
+  @Local recovery: Draft | undefined = undefined;
+  @Local hint: string = '';
+  @Local closing: boolean = false;
+  @Local selection: string = '';
+  private slot: string = '';
+  private timer: number = -1;
+  private revision: number = 0;
+  private lastCopy: string = '';
+  private ready: boolean = false;
   private initial: Diary = new Diary();
 
   aboutToAppear(): void {
@@ -33,6 +43,100 @@ export struct DiaryEditor {
     this.title = this.initial.title;
     this.content = this.initial.content;
     this.date = this.initial.date;
+    this.slot = original ? 'edit-' + original.id : 'new-' + Date.now();
+    if (this.args.seed) {
+      this.restore(this.args.seed);
+    } else {
+      this.recovery = this.vm.drafts.find((d: Draft) => original ? d.diaryId === original.id :
+        d.diaryId === 0 && d.date === this.date);
+    }
+    this.ready = true;
+    if (this.args.seed && !this.args.seed.key) this.schedule();
+  }
+
+  private restore(draft: Draft): void {
+    if (draft.key) this.slot = draft.key;
+    this.title = draft.title;
+    this.content = draft.content;
+    this.tags = draft.tags;
+    this.weather = draft.weather;
+    this.date = draft.date;
+    this.pinned = draft.pinned;
+    this.recovery = undefined;
+    this.hint = draft.key ? '已恢复本机草稿' : '请核对内容后保存';
+  }
+
+  private changed(): boolean {
+    return this.title !== this.initial.title || this.content !== this.initial.content ||
+      this.weather !== this.initial.weather || this.date !== this.initial.date ||
+      this.tags !== this.initial.tags.join(' ') || this.pinned !== this.initial.pinned;
+  }
+
+  private cancelTimer(): void {
+    if (this.timer >= 0) clearTimeout(this.timer);
+    this.timer = -1;
+  }
+
+  @Monitor('title', 'content', 'date', 'weather', 'tags', 'pinned')
+  private schedule(): void {
+    if (!this.ready || this.closing || this.recovery) return;
+    this.cancelTimer();
+    this.timer = setTimeout(() => this.flush(), 650);
+  }
+
+  private async flush(): Promise<void> {
+    this.cancelTimer();
+    if (!this.ready || this.closing || this.recovery) return;
+    const draft = new Draft();
+    draft.key = this.slot;
+    draft.diaryId = this.args.id;
+    draft.title = this.title;
+    draft.content = this.content;
+    draft.tags = this.tags;
+    draft.weather = this.weather;
+    draft.date = this.date;
+    draft.pinned = this.pinned;
+    const changed = this.changed();
+    const copy = changed ? JSON.stringify(draft) : '';
+    if (copy === this.lastCopy && (changed || !this.vm.drafts.some((d: Draft) => d.key === this.slot))) return;
+    const token = ++this.revision;
+    this.lastCopy = copy;
+    draft.changed = Date.now();
+    try {
+      await this.vm.changeDraft(this.slot, changed ? draft : undefined);
+      if (token === this.revision) this.hint = changed ? '草稿已加密暂存' : '';
+    } catch {
+      if (token === this.revision) {
+        this.lastCopy = 'retry';
+        this.hint = '暂存失败，请手动保存';
+      }
+    }
+  }
+
+  private source(): WritingSource {
+    const source = new WritingSource();
+    source.body = this.content;
+    source.selection = this.selection;
+    source.editorIndex = this.stack.size() - 1;
+    source.insert = (text: string): boolean => {
+      if (this.closing || this.content !== source.body) return false;
+      try {
+        this.content = appendText(this.content, text);
+        this.selection = '';
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    return source;
+  }
+
+  private assist(scene: string): void {
+    if (this.vm.writing || this.closing || this.recovery) return;
+    const source = this.source();
+    this.getUIContext().getFocusController().clearFocus();
+    if (scene === 'tree') this.stack.pushPathByName('tree', source);
+    else this.stack.pushPathByName('writing', new WritingArgs(scene, source));
   }
 
   private switchDate(): void {
@@ -61,26 +165,55 @@ export struct DiaryEditor {
     this.weather = weatherKind(original) === kind ? original : kind;
   }
 
-  private exitEditor(): void {
-    if (this.vm.writing) {
-      return;
+  private async discard(): Promise<void> {
+    if (this.closing) return;
+    this.cancelTimer();
+    this.closing = true;
+    try {
+      await this.vm.changeDraft(this.slot);
+      this.stack.pop();
+    } catch {
+      this.closing = false;
+      notice(this.getUIContext(), '草稿未能清除，请稍后再试');
     }
-    if (this.title === this.initial.title && this.content === this.initial.content &&
-      this.weather === this.initial.weather && this.date === this.initial.date &&
-      this.tags === this.initial.tags.join(' ') && this.pinned === this.initial.pinned) {
+  }
+
+  private exitEditor(): void {
+    if (this.vm.writing || this.closing) return;
+    if (this.recovery) {
       this.stack.pop();
       return;
     }
+    if (!this.changed()) {
+      this.discard();
+      return;
+    }
     this.getUIContext().showAlertDialog({
-      title: '放弃这次编辑？',
-      message: '离开后，未保存的改动将丢失。',
-      primaryButton: { value: '继续写', action: () => {} },
-      secondaryButton: { value: '放弃修改', fontColor: Theme.red, action: () => this.stack.pop() }
+      title: '这次编辑还没保存',
+      message: '可以把草稿留在本机，稍后从日记页继续写。',
+      buttons: [
+        { value: '继续写', action: () => {} },
+        { value: '保留草稿', action: () => this.leaveDraft() },
+        { value: '放弃修改', fontColor: Theme.red, action: () => this.discard() }
+      ]
     });
   }
 
+  private async leaveDraft(): Promise<void> {
+    if (this.closing) return;
+    this.lastCopy = '';
+    const saving = this.flush();
+    this.closing = true;
+    await saving;
+    if (this.lastCopy === 'retry') {
+      this.closing = false;
+      return;
+    }
+    this.stack.pop();
+  }
+
   private async save(): Promise<void> {
-    if (this.vm.writing) {
+    if (this.vm.writing || this.closing || this.recovery) {
       return;
     }
     if (!this.content.trim()) {
@@ -102,9 +235,15 @@ export struct DiaryEditor {
     entry.pinned = this.pinned;
     entry.createdAt = this.initial.createdAt || Date.now();
     entry.updatedAt = Date.now();
+    entry.letter = this.initial.letter;
+    entry.letterVersion = this.initial.letterVersion;
+    this.cancelTimer();
+    this.closing = true;
     try {
-      await this.vm.save(entry);
+      await this.vm.save(entry, this.slot);
     } catch {
+      this.closing = false;
+      this.schedule();
       notice(this.getUIContext(), '保存失败，文字已保留，请重试');
       return;
     }
@@ -123,60 +262,99 @@ export struct DiaryEditor {
           TopBar({ title: this.args.id ? '编辑日记' : '写日记', back: () => this.exitEditor() })
           Blank()
           IconButton({ icon: $r('app.media.ic_tree'), label: '树洞', tint: Theme.accent,
-            action: () => {
-              if (!this.vm.writing) {
-                this.getUIContext().getFocusController().clearFocus();
-                this.stack.pushPathByName('tree', 0);
-              }
-            } })
+            action: () => this.assist('tree') })
           Button(this.vm.writing ? '保存中' : '保存').height(38).fontSize(15)
-            .backgroundColor(Theme.accent).enabled(!this.vm.writing).onClick(() => this.save())
+            .backgroundColor(Theme.accent).enabled(!this.vm.writing && !this.closing && !this.recovery).onClick(() => this.save())
         }.width('100%').padding({ left: 5, right: Theme.edge, top: 8, bottom: 8 })
-        Scroll() {
-          Column({ space: 16 }) {
-            Row() {
-              Row({ space: 5 }) {
-                Image($r('app.media.ic_calendar')).width(17).height(17)
-                Text(this.date.slice(0, 4) + '年' + prettyDay(this.date)).fontSize(14).fontColor(Theme.ink)
-                Image($r('app.media.ic_right')).width(13).height(13)
-              }.height(42).onClick(() => this.switchDate())
-              Blank()
-              Row({ space: 3 }) {
-                Image(this.pinned ? $r('app.media.ic_pinned') : $r('app.media.ic_pin')).width(17).height(17)
-                Text(this.pinned ? '已置顶' : '置顶').fontSize(13).fontColor(Theme.accent)
-              }.height(38).padding({ left: 10, right: 10 }).borderRadius(15)
-              .backgroundColor(this.pinned ? Theme.sand : Theme.mint).onClick(() => this.pinned = !this.pinned)
-            }.width('100%')
-            Column({ space: 10 }) {
-              SkyPicker({ selected: weatherKind(this.weather), choose: (kind: string) => this.pickSky(kind) })
-              Text(this.weather ? this.weather + '    ·    再点一次可取消' : '可选一个天气，留在这一天')
-                .fontSize(13).fontColor(Theme.soft)
-            }.width('100%')
-            Column() {
-              TextInput({ text: this.title, placeholder: '标题（选填）' })
-                .id('diaryTitle').height(60).fontSize(22).fontWeight(FontWeight.Bold).fontColor(Theme.ink)
-                .padding(0).backgroundColor(Color.Transparent).maxLength(60).caretColor(Theme.accent)
-                .onChange((value: string) => this.title = value)
-              Divider().color(Theme.line)
-              TextInput({ text: this.tags, placeholder: '# 标签   用空格分隔，最多 3 个' })
-                .id('diaryTags').height(44).fontSize(14).fontColor(Theme.accent).padding(0)
-                .backgroundColor(Color.Transparent).maxLength(60).caretColor(Theme.accent)
-                .onChange((value: string) => this.tags = value)
-              Divider().color(Theme.line)
-              TextArea({ text: this.content,
-                placeholder: this.date === dayKey() ? dailyPrompt(this.date) : '那天，有什么想记住的瞬间？' })
-                .id('diaryBody').fontSize(17).lineHeight(30).fontColor(Theme.ink).caretColor(Theme.accent)
-                .backgroundColor(Color.Transparent).maxLength(10000).constraintSize({ minHeight: 280 })
-                .padding({ top: 16, bottom: 16, left: 0, right: 0 }).onChange((value: string) => this.content = value)
-              Text(this.content.length + ' / 10000').width('100%').textAlign(TextAlign.End)
-                .fontSize(12).fontColor(Theme.faint)
-            }.padding({ left: 18, right: 18, bottom: 15 }).backgroundColor(Theme.white)
-            .borderRadius(Theme.corner).width('100%')
-          }.padding({ left: Theme.edge, right: Theme.edge, bottom: 22 })
-          .width('100%').alignItems(HorizontalAlign.Start)
-        }.layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Off)
+        if (this.recovery) {
+          Column({ space: 14 }) {
+            Image($r('app.media.ic_book')).width(35).height(35)
+            Text('要继续上次的草稿吗？').fontSize(20).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
+            Text(this.recovery.title || this.recovery.content || this.recovery.date).maxLines(3)
+              .textOverflow({ overflow: TextOverflow.Ellipsis }).fontSize(15).lineHeight(24).fontColor(Theme.soft)
+            Button('恢复草稿').backgroundColor(Theme.accent).onClick(() => {
+              if (this.recovery) this.restore(this.recovery);
+            })
+            Button(this.args.id ? '返回详情' : '另写一篇').backgroundColor(Theme.mint).fontColor(Theme.accent)
+              .onClick(() => {
+                if (this.args.id) this.stack.pop();
+                else this.recovery = undefined;
+              })
+          }.padding(24).width('90%').backgroundColor(Theme.white).borderRadius(22).margin({ top: 36 })
+        } else {
+          Scroll() {
+            Column({ space: 16 }) {
+              Row() {
+                Row({ space: 5 }) {
+                  Image($r('app.media.ic_calendar')).width(17).height(17)
+                  Text(this.date.slice(0, 4) + '年' + prettyDay(this.date)).fontSize(14).fontColor(Theme.ink)
+                  Image($r('app.media.ic_right')).width(13).height(13)
+                }.height(42).onClick(() => this.switchDate())
+                Blank()
+                Row({ space: 3 }) {
+                  Image(this.pinned ? $r('app.media.ic_pinned') : $r('app.media.ic_pin')).width(17).height(17)
+                  Text(this.pinned ? '已置顶' : '置顶').fontSize(13).fontColor(Theme.accent)
+                }.height(38).padding({ left: 10, right: 10 }).borderRadius(15)
+                .backgroundColor(this.pinned ? Theme.sand : Theme.mint).onClick(() => this.pinned = !this.pinned)
+              }.width('100%')
+              Column({ space: 10 }) {
+                SkyPicker({ selected: weatherKind(this.weather), choose: (kind: string) => this.pickSky(kind) })
+                Text(this.weather ? this.weather + '    ·    再点一次可取消' : '可选一个天气，留在这一天')
+                  .fontSize(13).fontColor(Theme.soft)
+              }.width('100%')
+              Column() {
+                TextInput({ text: this.title, placeholder: '标题（选填）' })
+                  .id('diaryTitle').height(60).fontSize(22).fontWeight(FontWeight.Bold).fontColor(Theme.ink)
+                  .padding(0).backgroundColor(Color.Transparent).maxLength(60).caretColor(Theme.accent)
+                  .onChange((value: string) => this.title = value)
+                Divider().color(Theme.line)
+                TextInput({ text: this.tags, placeholder: '# 标签   用空格分隔，最多 3 个' })
+                  .id('diaryTags').height(44).fontSize(14).fontColor(Theme.accent).padding(0)
+                  .backgroundColor(Color.Transparent).maxLength(60).caretColor(Theme.accent)
+                  .onChange((value: string) => this.tags = value)
+                Divider().color(Theme.line)
+                TextArea({ text: this.content,
+                  placeholder: this.date === dayKey() ? dailyPrompt(this.date) : '那天，有什么想记住的瞬间？' })
+                  .onTextSelectionChange((start: number, end: number) => {
+                    // 键盘收起时系统会折叠选区，保留刚选的范围直到取消、编辑或进入预览。
+                    if (end > start) this.selection = this.content.slice(start, end);
+                  })
+                  .id('diaryBody').fontSize(17).lineHeight(30).fontColor(Theme.ink).caretColor(Theme.accent)
+                  .backgroundColor(Color.Transparent).maxLength(10000).constraintSize({ minHeight: 280 })
+                  .padding({ top: 16, bottom: 16, left: 0, right: 0 }).onChange((value: string) => {
+                    this.content = value;
+                    this.selection = '';
+                  })
+                Row() {
+                  Text(this.hint).fontSize(12).fontColor(Theme.soft)
+                  Blank()
+                  Text(this.content.length + ' / 10000').fontSize(12).fontColor(Theme.faint)
+                }.width('100%')
+              }.padding({ left: 18, right: 18, bottom: 15 }).backgroundColor(Theme.white)
+              .borderRadius(Theme.corner).width('100%')
+            }.padding({ left: Theme.edge, right: Theme.edge, bottom: 22 })
+            .width('100%').alignItems(HorizontalAlign.Start)
+          }.layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Off).enabled(!this.closing)
+          Row({ space: 10 }) {
+            if (this.selection) {
+              Text('取消选段').fontSize(14).fontColor(Theme.accent).height(38).onClick(() => this.selection = '')
+            } else {
+              Image($r('app.media.ic_tree')).width(23).height(23).colorFilter(Theme.tint(Theme.accent))
+              Text('晴空').fontSize(15).fontColor(Theme.accent)
+            }
+            Blank()
+            Button(this.selection ? '聊聊选段' : '聊聊这页').fontSize(14).height(38).backgroundColor(Theme.mint)
+              .fontColor(Theme.accent).onClick(() => this.assist('excerpt'))
+            Button(this.selection ? '润色选段' : '润色').fontSize(14).height(38).backgroundColor(Theme.sand)
+              .fontColor(Theme.ink).onClick(() => this.assist('polish'))
+          }.width('100%').padding({ left: 22, right: 20, top: 8, bottom: 10 })
+          .enabled(!!this.content.trim() && !this.closing)
+        }
       }.width('100%').height('100%').backgroundColor(Theme.paper)
-    }.hideTitleBar(true).onBackPressed(() => {
+    }.hideTitleBar(true).onWillHide(() => {
+      this.selection = '';
+      this.flush();
+    }).onBackPressed(() => {
       this.exitEditor();
       return true;
     })

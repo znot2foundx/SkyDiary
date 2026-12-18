@@ -1,4 +1,5 @@
 import { Diary, EditorArgs } from '../model/Diary';
+import { WritingArgs, WritingSource } from '../model/Writing';
 import { weatherKind } from '../model/Sky';
 import { DiaryViewModel } from '../viewmodel/DiaryViewModel';
 import { skyIcon, IconButton, TopBar } from '../components/Common';
@@ -29,10 +30,53 @@ export struct DiaryDetail {
   private askRemove(): void {
     this.getUIContext().showAlertDialog({
       title: '删除这篇日记？',
-      message: '删除后无法恢复。',
+      message: '关联草稿和回信也会一并删除，操作无法恢复。',
       primaryButton: { value: '取消', action: () => {} },
       secondaryButton: { value: '确认删除', fontColor: Theme.red, action: () => this.remove() }
     });
+  }
+
+  private assist(scene: string): void {
+    const source = new WritingSource();
+    source.body = this.entry.content;
+    source.diaryId = this.entry.id;
+    source.version = this.entry.updatedAt;
+    if (scene === 'tree') this.stack.pushPathByName('tree', source);
+    else this.stack.pushPathByName('writing', new WritingArgs(scene, source));
+  }
+
+  private forget(): void {
+    this.getUIContext().showAlertDialog({
+      title: '移除这封回信？', message: '原日记将保留。',
+      primaryButton: { value: '取消', action: () => {} },
+      secondaryButton: { value: '移除', fontColor: Theme.red, action: () => {
+        this.vm.saveLetter(this.diaryId, this.entry.updatedAt, '')
+          .catch(() => notice(this.getUIContext(), '移除失败，请重试'));
+      } }
+    });
+  }
+
+  @Builder
+  letter() {
+    Row({ space: 12 }) {
+      Button('聊聊这页').fontColor(Theme.accent).fontSize(14).backgroundColor(Theme.mint)
+        .onClick(() => this.assist('excerpt'))
+      Button(this.entry.letter ? '再写一封' : '晴空回信').fontColor(Theme.ink).fontSize(14)
+        .backgroundColor(Theme.sand).onClick(() => this.assist('letter'))
+    }.enabled(!this.vm.writing)
+    if (this.entry.letter) {
+      Column({ space: 14 }) {
+        Row({ space: 8 }) {
+          Image($r('app.media.weather_sun')).width(25).height(25)
+          Text('晴空回信').fontSize(17).fontColor(Theme.ink).fontWeight(FontWeight.Medium)
+          Blank()
+          Text('移除').fontSize(13).fontColor(Theme.soft).onClick(() => this.forget())
+        }.width('100%')
+        Text(this.entry.letter).fontColor(Theme.ink).fontSize(16).lineHeight(28).copyOption(CopyOptions.InApp)
+        Text(this.entry.letterVersion === this.entry.updatedAt ? 'AI 生成' : 'AI 写给修改前的这一页')
+          .fontSize(12).fontColor(Theme.soft)
+      }.padding(18).width('100%').alignItems(HorizontalAlign.Start).borderRadius(20).backgroundColor('#FFF8E8')
+    }
   }
 
   build() {
@@ -43,7 +87,7 @@ export struct DiaryDetail {
           Blank()
           if (this.entry.id > 0) {
             IconButton({ icon: $r('app.media.ic_tree'), label: '树洞', tint: Theme.accent,
-              action: () => this.stack.pushPathByName('tree', 0) })
+              action: () => this.assist('tree') })
             IconButton({ icon: $r('app.media.ic_write'), label: '编辑', tint: Theme.accent,
               action: () => this.stack.pushPathByName('edit', new EditorArgs(this.diaryId)) })
             IconButton({ icon: $r('app.media.ic_trash'), label: '删除', tint: Theme.red,
@@ -78,6 +122,7 @@ export struct DiaryDetail {
               Text('记录于 ' + clockText(this.entry.createdAt) +
                 (this.entry.updatedAt > this.entry.createdAt ? '   ·   已编辑' : ''))
                 .fontSize(13).fontColor(Theme.faint)
+              this.letter()
             }.width('100%').padding(Theme.edge).alignItems(HorizontalAlign.Start)
           }.layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Off)
         }

@@ -7,14 +7,17 @@ import { dayKey } from '../utils/Calendar';
 import { HomePage } from './HomePage';
 import { DiaryList } from './DiaryList';
 import { DiaryEditor } from './DiaryEditor';
+import { DraftsPage } from './DraftsPage';
 import { DiaryDetail } from './DiaryDetail';
 import { CityPage } from './CityPage';
 import { ForecastPage } from './ForecastPage';
 import { TreeHolePage } from './TreeHolePage';
+import { WritingPage } from './WritingPage';
+import { WritingArgs, WritingSource } from '../model/Writing';
 import { ReviewPage } from './ReviewPage';
 import { MyPage } from './MyPage';
 import { CalendarDrawer } from '../components/CalendarDrawer';
-import { window } from '@kit.ArkUI';
+import { KeyboardAvoidMode, window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 
 @Entry
@@ -31,6 +34,7 @@ struct Index {
   private clockId: number = -1;
 
   aboutToAppear(): void {
+    this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE);
     const context = this.getUIContext().getHostContext();
     if (context) {
       this.vm.load(context);
@@ -108,12 +112,16 @@ struct Index {
       DiaryEditor({ args: param as EditorArgs, vm: this.vm, stack: this.stack })
     } else if (name === 'detail') {
       DiaryDetail({ diaryId: param as number, vm: this.vm, stack: this.stack })
+    } else if (name === 'drafts') {
+      DraftsPage({ vm: this.vm, stack: this.stack })
     } else if (name === 'cities') {
       CityPage({ vm: this.weather, stack: this.stack })
     } else if (name === 'forecast') {
       ForecastPage({ vm: this.weather, stack: this.stack })
     } else if (name === 'tree') {
-      TreeHolePage({ vm: this.chat, stack: this.stack })
+      TreeHolePage({ vm: this.chat, stack: this.stack, source: param as WritingSource })
+    } else if (name === 'writing') {
+      WritingPage({ args: param as WritingArgs, diary: this.vm, stack: this.stack, weather: this.weather.snapshot() })
     }
   }
 
@@ -143,7 +151,8 @@ struct Index {
         }.width(49).height(31).justifyContent(FlexAlign.Center).backgroundColor(Theme.accent).borderRadius(18)
         Text('树洞').fontSize(12).fontWeight(FontWeight.Medium).fontColor(Theme.accent)
       }.height(54).layoutWeight(1).justifyContent(FlexAlign.Center)
-      .accessibilityGroup(true).accessibilityText('树洞').onClick(() => this.stack.pushPathByName('tree', 0))
+      .accessibilityGroup(true).accessibilityText('树洞')
+      .onClick(() => this.stack.pushPathByName('tree', new WritingSource()))
       this.tabItem(2, '足迹', $r('app.media.ic_chart'))
       this.tabItem(3, '我的', $r('app.media.ic_person'))
     }.width('100%').padding({ top: 5, bottom: 4, left: 8, right: 8 }).backgroundColor('#F9FAFCFC')
@@ -176,6 +185,7 @@ struct Index {
               Column() {
                 if (this.tab === 1) {
                   DiaryList({ vm: this.vm, create: () => this.write(),
+                    drafts: () => this.stack.pushPathByName('drafts', 0),
                     open: (id: number) => this.stack.pushPathByName('detail', id) })
                 } else if (this.tab === 2) {
                   ReviewPage({ entries: this.vm.entries })

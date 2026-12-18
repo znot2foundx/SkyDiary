@@ -1,7 +1,7 @@
-import { KeyboardAvoidMode } from '@kit.ArkUI';
 import { IconButton, TopBar } from '../components/Common';
 import { Theme } from '../constants/Theme';
 import { ChatTurn, MAX_INPUT } from '../model/Chat';
+import { WritingArgs, WritingSource } from '../model/Writing';
 import { clockText, dayKey } from '../utils/Calendar';
 import { ChatViewModel } from '../viewmodel/ChatViewModel';
 
@@ -9,13 +9,8 @@ import { ChatViewModel } from '../viewmodel/ChatViewModel';
 export struct TreeHolePage {
   @Require @Param vm: ChatViewModel;
   @Require @Param stack: NavPathStack;
+  @Require @Param source: WritingSource;
   private scroller: Scroller = new Scroller();
-  private previousAvoidMode: KeyboardAvoidMode = KeyboardAvoidMode.OFFSET;
-
-  aboutToAppear(): void {
-    this.previousAvoidMode = this.getUIContext().getKeyboardAvoidMode();
-    this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE);
-  }
 
   private confirmHistory(): void {
     const keep = this.vm.keep;
@@ -119,10 +114,36 @@ export struct TreeHolePage {
     }
   }
 
+  private writing(scene: string): void {
+    if (this.vm.waiting || this.vm.saving) return;
+    this.getUIContext().getFocusController().clearFocus();
+    const args = new WritingArgs(scene, this.source, scene === 'draft' ? this.vm.turns : []);
+    this.stack.pushPathByName('writing', args);
+  }
+
+  @Builder
+  writingActions() {
+    Row({ space: 8 }) {
+      if (this.source.body.trim()) {
+        Button(this.source.selection ? '聊聊选段' : '聊聊这页').fontSize(13).height(35)
+          .fontColor(Theme.accent).backgroundColor(Theme.white).onClick(() => this.writing('excerpt'))
+        Button(this.source.diaryId ? '晴空回信' : '润色').fontSize(13).height(35).fontColor(Theme.accent)
+          .backgroundColor(Theme.white).onClick(() => this.writing(this.source.diaryId ? 'letter' : 'polish'))
+      }
+      if (this.vm.turns.length > 0) {
+        Button('整理成草稿').fontSize(13).height(35).fontColor(Theme.ink).backgroundColor(Theme.sand)
+          .onClick(() => this.writing('draft'))
+      }
+    }.enabled(!this.vm.waiting && !this.vm.saving)
+  }
+
   @Builder
   composer() {
     Column({ space: 8 }) {
-      Text('仅发送聊天给相连电脑上的 AI，不读取日记。').fontSize(12).fontColor(Theme.soft)
+      if (this.source.body.trim() || this.vm.turns.length > 0) {
+        this.writingActions()
+      }
+      Text('普通聊天只发送对话给相连电脑，不附日记。').fontSize(12).fontColor(Theme.soft)
       Row({ space: 10 }) {
         TextArea({ text: this.vm.draft, placeholder: this.vm.failure ? '请修改或重试' : (this.vm.pending ? '等待回复…' : '想说点什么？') })
           .id('treeInput').maxLength(MAX_INPUT).fontSize(16).fontColor(Theme.ink).lineHeight(23)
@@ -184,7 +205,6 @@ export struct TreeHolePage {
         colors: [['#E0EEF1', 0], ['#F6F8F7', 0.55], ['#E7F0F0', 1]] })
     }.hideTitleBar(true).onWillDisappear(() => {
       this.vm.stop();
-      this.getUIContext().setKeyboardAvoidMode(this.previousAvoidMode);
     })
   }
 }
