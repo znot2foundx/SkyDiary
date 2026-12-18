@@ -2,6 +2,7 @@ import { AtmosphereBar } from '../components/AtmosphereBar';
 import { AtmosphereLayer } from '../components/AtmosphereLayer';
 import { AtmosphereViewModel } from '../viewmodel/AtmosphereViewModel';
 import { Diary, EditorArgs, parseTags } from '../model/Diary';
+import { rankedTags, TagCount } from '../model/Review';
 import { Draft, WritingSource, WritingArgs, appendText } from '../model/Writing';
 import { weatherKind, weatherOnDate } from '../model/Sky';
 import { DiaryViewModel } from '../viewmodel/DiaryViewModel';
@@ -20,6 +21,14 @@ export struct DiaryEditor {
   @Local content: string = '';
   @Local weather: string = '';
   @Local tags: string = '';
+  @Local pickingTags: boolean = false;
+
+  @Computed
+  get suggestions(): TagCount[] {
+    const selected = parseTags(this.tags);
+    if (selected.length >= 3) return [];
+    return rankedTags(this.vm.entries).filter((t: TagCount) => !selected.includes(t.label)).slice(0, 5);
+  }
   @Local pinned: boolean = false;
   @Local date: string = dayKey();
   @Local recovery: Draft | undefined = undefined;
@@ -327,10 +336,24 @@ export struct DiaryEditor {
                   TextInput({ text: this.tags, placeholder: '# 标签   用空格分隔，最多 3 个' })
                     .id('diaryTags').height(44).fontSize(14).fontColor(Theme.accent).padding(0)
                     .backgroundColor(Color.Transparent).maxLength(60).caretColor(Theme.accent)
+                    .onFocus(() => this.pickingTags = true)
                     .onChange((value: string) => this.tags = value)
+                  if (this.pickingTags && this.suggestions.length) {
+                    Scroll() {
+                      Row({ space: 7 }) {
+                        ForEach(this.suggestions, (item: TagCount) => {
+                          Text('#' + item.label).fontSize(13).fontColor(Theme.accent)
+                            .height(32).padding({ left: 10, right: 10 }).backgroundColor(Theme.mint).borderRadius(14)
+                            .onClick(() => this.tags = parseTags(this.tags).concat([item.label]).join(' '))
+                        }, (item: TagCount) => item.label)
+                      }
+                    }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
+                    .width('100%').align(Alignment.Start).margin({ bottom: 8 })
+                  }
                   Divider().color(Theme.line)
                   TextArea({ text: this.content,
                     placeholder: this.date === dayKey() ? dailyPrompt(this.date) : '那天，有什么想记住的瞬间？' })
+                    .onFocus(() => this.pickingTags = false)
                     .onTextSelectionChange((start: number, end: number) => {
                       // 键盘收起时系统会折叠选区，保留刚选的范围直到取消、编辑或进入预览。
                       if (end > start) this.selection = this.content.slice(start, end);

@@ -3,6 +3,7 @@ import weatherTest from './Weather.test';
 import chatTest from './Chat.test';
 import writingTest from './Writing.test';
 import atmosphereTest from './Atmosphere.test';
+import reviewTest from './Review.test';
 
 export default function testsuite() {
   diaryTest();
@@ -10,4 +11,5 @@ export default function testsuite() {
   chatTest();
   writingTest();
   atmosphereTest();
+  reviewTest();
 }

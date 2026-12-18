@@ -12,6 +12,7 @@ export struct HomePage {
   @Event write: () => void = () => {};
   @Event open: (id: number) => void = () => {};
   @Event seeAll: () => void = () => {};
+  @Event tag: (label: string) => void = () => {};
   @Event cities: () => void = () => {};
   @Event calendar: () => void = () => {};
   @Event forecast: () => void = () => {};
@@ -120,7 +121,7 @@ export struct HomePage {
         }.width('100%').padding({ right: 19, bottom: 9 })
         Column() {
           PaperStack({ entries: this.entries, today: this.today, weather: this.weather.snapshot(),
-            write: this.write, open: this.open, seeAll: this.seeAll })
+            write: this.write, open: this.open, seeAll: this.seeAll, tag: this.tag })
         }.width('100%').height('25%').constraintSize({ minHeight: 174, maxHeight: 228 })
         .padding({ left: 18, right: 18 })
         Row().height(75)

@@ -3,6 +3,8 @@ import { DiaryViewModel } from '../viewmodel/DiaryViewModel';
 import { WeatherViewModel } from '../viewmodel/WeatherViewModel';
 import { ChatViewModel } from '../viewmodel/ChatViewModel';
 import { EditorArgs } from '../model/Diary';
+import { JournalFilter } from '../model/Review';
+import { TopBar } from '../components/Common';
 import { dayKey } from '../utils/Calendar';
 import { HomePage } from './HomePage';
 import { DiaryList } from './DiaryList';
@@ -111,6 +113,19 @@ struct Index {
   destination(name: string, param: Object) {
     if (name === 'edit') {
       DiaryEditor({ args: param as EditorArgs, vm: this.vm, stack: this.stack, atmosphere: this.chat.atmosphere })
+    } else if (name === 'filtered') {
+      NavDestination() {
+        Column() {
+          Row() {
+            TopBar({ title: '日记回看', back: () => this.stack.pop() })
+          }.width('100%').padding(8)
+          Column() {
+            DiaryList({ vm: this.vm, initial: param as JournalFilter, nested: true,
+              create: () => this.write((param as JournalFilter).date || dayKey()),
+              open: (id: number) => this.stack.pushPathByName('detail', id) })
+          }.layoutWeight(1)
+        }.width('100%').height('100%').backgroundColor(Theme.paper)
+      }.hideTitleBar(true)
     } else if (name === 'detail') {
       DiaryDetail({ diaryId: param as number, vm: this.vm, stack: this.stack })
     } else if (name === 'drafts') {
@@ -181,6 +196,7 @@ struct Index {
                 open: (id: number) => this.stack.pushPathByName('detail', id),
                 cities: () => this.stack.pushPathByName('cities', 0),
                 forecast: () => this.stack.pushPathByName('forecast', 0),
+                tag: (label: string) => this.stack.pushPathByName('filtered', new JournalFilter(label)),
                 seeAll: () => this.tab = 1 })
             } else {
               Column() {
@@ -189,7 +205,9 @@ struct Index {
                     drafts: () => this.stack.pushPathByName('drafts', 0),
                     open: (id: number) => this.stack.pushPathByName('detail', id) })
                 } else if (this.tab === 2) {
-                  ReviewPage({ entries: this.vm.entries })
+                  ReviewPage({ entries: this.vm.entries, today: this.today, write: (date: string) => this.write(date),
+                    tag: (label: string) => this.stack.pushPathByName('filtered', new JournalFilter(label)),
+                    date: (date: string) => this.stack.pushPathByName('filtered', new JournalFilter('', date)) })
                 } else {
                   MyPage({ weather: this.weather, atmosphere: this.chat.atmosphere,
                     cities: () => this.stack.pushPathByName('cities', 0) })

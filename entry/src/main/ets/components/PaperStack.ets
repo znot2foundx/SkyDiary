@@ -12,6 +12,7 @@ export struct PaperStack {
   @Event open: (id: number) => void = () => {};
   @Event write: () => void = () => {};
   @Event seeAll: () => void = () => {};
+  @Event tag: (label: string) => void = () => {};
   @Local page: number = 0;
 
   @Computed
@@ -48,6 +49,7 @@ export struct PaperStack {
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).constraintSize({ maxWidth: '38%' })
           .height(33).padding({ left: 10, right: 10, bottom: 4 })
           .backgroundColor('#F5DCCF').borderRadius({ topLeft: 12, topRight: 12 })
+          .accessibilityDescription('查看相同标签的日记').onClick(() => this.tag(this.front.tags[0]))
       }
     }.width('100%').padding({ left: 16, right: 12 }).onClick(() => this.activate())
   }
