@@ -18,6 +18,9 @@ const cases = [
   ['free_chat', '恢复原样。', undefined, 'reset'],
   ['free_chat', '今天路上下雨了，不用换背景。'],
   ['free_chat', '想放松一会儿，帮我挑个安静的背景吧。', undefined, 'choose'],
+  ['free_chat', '准备了好久，今天终于通过答辩了，好开心！', undefined, 'choose'],
+  ['free_chat', '夜深了，房间里静悄悄的。', undefined, 'choose'],
+  ['free_chat', '帮我把页面调成暖色，淡一点，保持8秒。', undefined, 'sunshine'],
   ['draft', '下班后绕到湖边走了一圈。\n风有点凉，长椅上卧着一只橘猫。'],
   ['polish', '今天我走回去的时候，我在路上看到一片落叶，然后我捡了起来，夹在书里。'],
   ['excerpt', '晚风吹过湖面', '我想接着写，能给一个具体的小问题吗？'],
@@ -36,13 +39,13 @@ for (const [scene, source, question, expected] of cases) {
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input)
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    const { reply, uiEffect } = await res.json();
+    const { reply, uiEffect, ambient } = await res.json();
     const flags = [];
     if (expected !== 'choose' && expected !== uiEffect?.type) {
       flags.push('氛围与预期不符');
       process.exitCode = 1;
     }
-    if (uiEffect) console.log(uiEffect);
+    if (uiEffect) console.log(uiEffect, ambient ? '随对话触发' : '主动请求');
     if (chat && echoesUser(input.messages, reply)) flags.push('可能复述');
     if (source.includes('先听') && /[?？]/.test(reply)) flags.push('倾听时追问');
     if (/作为一个|作为AI|作为一名|\[你的名字\]|祝您|再接再厉/.test(reply)) flags.push('套语或占位符');

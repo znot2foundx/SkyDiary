@@ -6,6 +6,19 @@ import { IconButton, skyIcon } from '../components/Common';
 import { Theme } from '../constants/Theme';
 
 @ComponentV2
+struct RecordMetric {
+  @Require @Param value: number;
+  @Require @Param unit: string;
+
+  build() {
+    Column({ space: 3 }) {
+      Text(this.value.toString()).fontSize(28).fontWeight(FontWeight.Medium).fontColor('#FFFCF0')
+      Text(this.unit).fontSize(13).fontColor('#F4FAFC')
+    }.width('100%')
+  }
+}
+
+@ComponentV2
 export struct ReviewPage {
   @Require @Param entries: Diary[];
   @Require @Param today: string;
@@ -32,14 +45,6 @@ export struct ReviewPage {
   }
 
   @Builder
-  numberBlock(value: number, unit: string) {
-    Column({ space: 3 }) {
-      Text(value.toString()).fontSize(28).fontWeight(FontWeight.Medium).fontColor('#FFFCF0')
-      Text(unit).fontSize(13).fontColor('#F4FAFC')
-    }.layoutWeight(1)
-  }
-
-  @Builder
   summary() {
     Stack() {
       Image($r('app.media.sky_night')).width('100%').height('100%').objectFit(ImageFit.Cover)
@@ -47,11 +52,11 @@ export struct ReviewPage {
         colors: [['#E92A4559', 0], ['#BD2F485B', 0.6], ['#77254052', 1]] })
       Column({ space: 13 }) {
         Row() {
-          this.numberBlock(this.stats.streak, '连续记录')
+          RecordMetric({ value: this.stats.streak, unit: '连续记录' }).layoutWeight(1)
           Divider().vertical(true).height(28).color('#69EAF1F1')
-          this.numberBlock(this.stats.days, '记录天数')
+          RecordMetric({ value: this.stats.days, unit: '记录天数' }).layoutWeight(1)
           Divider().vertical(true).height(28).color('#69EAF1F1')
-          this.numberBlock(this.entries.length, '日记篇数')
+          RecordMetric({ value: this.entries.length, unit: '日记篇数' }).layoutWeight(1)
         }.width('100%')
         Text(this.stats.streak > 0 ? '连续天数从今天或昨天往前计算' : '从今天开始，留下一点生活的痕迹')
           .fontSize(12).fontColor('#EDF4F5')

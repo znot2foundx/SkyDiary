@@ -231,3 +231,23 @@ test('writing results cannot decorate the UI, even when the source asks', async 
   const call = await run(t, async () => ({ reply: '一盏灯', uiEffect: { type: 'light_rain' } }), 5000, '/api/writing');
   assert.deepEqual(await (await call({ ...excerpt, source: '给我一点阳光' })).json(), { reply: '一盏灯' });
 });
+
+test('a contextual effect requires a fresh cue and a supported model choice', async t => {
+  const cue = '今天终于通过答辩了，好开心！';
+  assert.equal(chatEffect(cue), undefined);
+  assert.equal(chatEffect(cue, { type: 'none' }), undefined);
+  assert.equal(chatEffect(cue, { type: 'light_rain' }), undefined);
+  assert.equal(chatEffect('好难过，睡不着', { type: 'starry_sky' }), undefined);
+  const call = await run(t, async () => ({ reply: '准备那么久，终于可以庆祝啦。', uiEffect: { type: 'sunshine' } }));
+  const ask = content => call({ ...body, messages: [{ role: 'user', content }] });
+  assert.deepEqual(await (await ask(cue)).json(), { reply: '准备那么久，终于可以庆祝啦。', ambient: true,
+    uiEffect: { type: 'sunshine', duration: 12, intensity: 0.48 } });
+  assert.equal((await (await ask('我很开心，不用换背景。')).json()).uiEffect, undefined);
+});
+
+test('natural requests can adjust strength, duration and tone without interpreting arbitrary code', () => {
+  assert.deepEqual(chatEffect('帮我把页面调成暖色，淡一点，保持8秒。'),
+    { type: 'sunshine', duration: 8, intensity: 0.35 });
+  assert.equal(chatEffect('把背景调成深蓝，浓一点').intensity, 0.95);
+  assert.equal(chatEffect('让这里静一点', { type: 'starry_sky', code: 'x' }), undefined);
+});
