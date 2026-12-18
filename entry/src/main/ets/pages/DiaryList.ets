@@ -23,6 +23,8 @@ export struct DiaryList {
         Text('我的日记').fontSize(26).fontWeight(FontWeight.Bold).fontColor(Theme.ink)
         Blank()
         Text('共 ' + this.results.length + ' 篇').fontSize(14).fontColor(Theme.soft)
+        Button('写日记').height(36).fontSize(14).margin({ left: 12 }).backgroundColor(Theme.accent)
+          .onClick(() => this.create())
       }.width('100%')
       Search({ value: this.keyword, placeholder: '搜索文字、标签、天气或日期' })
         .height(46).backgroundColor(Theme.white).fontColor(Theme.ink)

@@ -23,6 +23,15 @@ export default function weatherTest() {
       expect(describeWeather(45)).assertEqual('雾');
       expect(describeWeather(999)).assertEqual('天气未知');
     });
+    it('forecastAndOlderCache', 0, () => {
+      const legacy = fixture(1, 3);
+      expect(parseWeather(legacy, '福州').forecast.length).assertEqual(0);
+      const updated = legacy.replace('"daily":{', '"daily":{"time":["2026-12-18"],"weather_code":[80],' +
+        '"precipitation_probability_max":[67],');
+      expect(parseWeather(updated, '福州').forecast[0].description).assertEqual('阵雨');
+      expect(parseWeather(updated, '福州').forecast[0].rainChance).assertEqual(67);
+      expect(parseWeather(updated.replace('[67]', '[null]'), '福州').forecast[0].rainChance).assertEqual(-1);
+    });
     it('dayAndNightArtwork', 0, () => {
       expect(parseWeather(fixture(0, 61), '福州').scene).assertEqual('nightRain');
       expect(parseWeather(fixture(1, 0), '泉州').scene).assertEqual('sun');

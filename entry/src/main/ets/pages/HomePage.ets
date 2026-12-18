@@ -14,6 +14,7 @@ export struct HomePage {
   @Event seeAll: () => void = () => {};
   @Event cities: () => void = () => {};
   @Event calendar: () => void = () => {};
+  @Event forecast: () => void = () => {};
 
   private scene(): Resource {
     switch (this.weather.report?.scene) {
@@ -55,12 +56,16 @@ export struct HomePage {
       }.width('100%')
       Text(prettyDay(this.today)).fontSize(15).fontColor(this.ink).margin({ top: 10 })
       if (this.weather.report) {
-        Row({ space: 7 }) {
-          Text(this.weather.report.temperature + '°').fontSize(60).fontWeight(300).fontColor(this.ink)
-          Text(this.weather.report.description).fontSize(20).fontColor(this.ink).margin({ top: 18 })
-        }
-        Text(this.weather.report.low + '° / ' + this.weather.report.high + '°    湿度 ' +
-          this.weather.report.humidity + '%').fontColor(this.ink).fontSize(14)
+        Column({ space: 4 }) {
+          Row({ space: 7 }) {
+            Text(this.weather.report.temperature + '°').fontSize(60).fontWeight(300).fontColor(this.ink)
+            Text(this.weather.report.description).fontSize(20).fontColor(this.ink).margin({ top: 18 })
+            Image($r('app.media.ic_right')).width(17).height(17).margin({ top: 18 }).colorFilter(Theme.tint(this.ink))
+          }
+          Text(this.weather.report.low + '° / ' + this.weather.report.high + '°    湿度 ' +
+            this.weather.report.humidity + '%').fontColor(this.ink).fontSize(14)
+        }.alignItems(HorizontalAlign.Start).onClick(() => this.forecast())
+        .accessibilityGroup(true).accessibilityDescription('查看三日预报')
       } else {
         Text(this.weather.loading ? '正在获取天气…' : '暂时无法获取天气')
           .fontSize(22).fontColor(this.ink).margin({ top: 18 })
@@ -104,6 +109,15 @@ export struct HomePage {
       }.alignItems(HorizontalAlign.Start).width(43).height('100%')
       Column() {
         Blank()
+        Row() {
+          Blank()
+          Row({ space: 6 }) {
+            Image($r('app.media.ic_write')).width(17).height(17).colorFilter(Theme.tint(Theme.accent))
+            Text('写日记').fontSize(14).fontColor(Theme.ink).fontWeight(FontWeight.Medium)
+          }.height(40).padding({ left: 15, right: 15 }).backgroundColor('#F7FFFFFA')
+          .borderRadius(20).shadow({ radius: 8, color: '#1830454D', offsetY: 2 })
+          .onClick(() => this.write()).accessibilityGroup(true)
+        }.width('100%').padding({ right: 19, bottom: 9 })
         Column() {
           PaperStack({ entries: this.entries, today: this.today, weather: this.weather.snapshot(),
             write: this.write, open: this.open, seeAll: this.seeAll })

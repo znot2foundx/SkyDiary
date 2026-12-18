@@ -1,7 +1,7 @@
 import { Theme } from '../constants/Theme';
 import { Diary, coverEntries, displayTitle } from '../model/Diary';
 import { weatherKind } from '../model/Sky';
-import { clockText, prettyDay } from '../utils/Calendar';
+import { clockText, dailyPrompt, prettyDay } from '../utils/Calendar';
 import { skyIcon, skyTint } from './Common';
 
 @ComponentV2
@@ -77,7 +77,7 @@ export struct PaperStack {
                 .fontWeight(FontWeight.Medium).fontSize(21).maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis }).fontColor(Theme.ink).width('91%')
               Text(this.front.id ? (this.front.title ? this.front.content : this.front.content.split('\n').slice(1).join(' ')) :
-                '今天，有什么想记住的瞬间？').fontSize(14).fontColor(Theme.soft)
+                dailyPrompt(this.today)).fontSize(14).fontColor(Theme.soft)
                 .maxLines(2).lineHeight(22).textOverflow({ overflow: TextOverflow.Ellipsis })
                 .width('100%').layoutWeight(1).align(Alignment.TopStart)
             }.width('100%').layoutWeight(1).alignItems(HorizontalAlign.Start)

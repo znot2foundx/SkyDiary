@@ -61,14 +61,15 @@ export class WeatherViewModel {
   }
 
   resume(): void {
-    if (this.lastRequest > 0 && Date.now() - this.lastRequest >= 15 * 60 * 1000) {
+    const age = Date.now() - this.lastRequest;
+    if (!this.loading && this.lastRequest > 0 && (age < 0 || age >= (this.failed ? 60000 : 900000))) {
       this.refresh();
     }
   }
 
   snapshot(): string {
     const report = this.report;
-    if (!report || report.time.slice(0, 10) !== dayKey()) return '';
+    if (!report || report.time.slice(0, 10) !== dayKey() || report.description === '天气未知') return '';
     return report.city + '  ' + report.description + '  ' + report.temperature + '°C';
   }
 

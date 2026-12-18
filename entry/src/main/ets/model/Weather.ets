@@ -38,6 +38,15 @@ export class Weather {
   humidity: number = 0;
   time: string = '';
   scene: string = 'sun';
+  forecast: ForecastDay[] = [];
+}
+
+export class ForecastDay {
+  date: string = '';
+  description: string = '';
+  low: number = 0;
+  high: number = 0;
+  rainChance: number = -1;
 }
 
 interface CurrentConditions {
@@ -49,8 +58,37 @@ interface CurrentConditions {
 }
 
 interface DayForecast {
+  time?: string[];
+  weather_code?: number[];
+  precipitation_probability_max?: number[];
   temperature_2m_max: number[];
   temperature_2m_min: number[];
+}
+
+// 旧版 Preferences 只存一天的高低温，缺少预报时保留当前实况。
+function readForecast(daily: DayForecast): ForecastDay[] {
+  const rows: ForecastDay[] = [];
+  const dates = daily.time;
+  const codes = daily.weather_code;
+  const chances = daily.precipitation_probability_max;
+  if (!Array.isArray(dates) || !Array.isArray(codes)) return rows;
+  for (let i = 0; i < Math.min(dates.length, 3); i++) {
+    const key = dates[i];
+    const low = daily.temperature_2m_min[i];
+    const high = daily.temperature_2m_max[i];
+    if (typeof key !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(key) ||
+      !Number.isInteger(codes[i]) || !Number.isFinite(low) || !Number.isFinite(high) || low > high) continue;
+    const row = new ForecastDay();
+    row.date = key;
+    row.description = describeWeather(codes[i]);
+    row.low = Math.round(low);
+    row.high = Math.round(high);
+    if (Array.isArray(chances) && Number.isFinite(chances[i]) && chances[i] >= 0 && chances[i] <= 100) {
+      row.rainChance = Math.round(chances[i]);
+    }
+    rows.push(row);
+  }
+  return rows;
 }
 
 interface WeatherPayload {
@@ -84,6 +122,7 @@ export function parseWeather(payload: string, city: string): Weather {
   if (!now || !daily || typeof now.time !== 'string' ||
     !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(now.time) ||
     !Number.isFinite(now.temperature_2m) || !Number.isFinite(now.relative_humidity_2m) ||
+    now.relative_humidity_2m < 0 || now.relative_humidity_2m > 100 ||
     !Number.isInteger(now.weather_code) || (now.is_day !== 0 && now.is_day !== 1) ||
     !Array.isArray(daily.temperature_2m_max) || !Array.isArray(daily.temperature_2m_min) ||
     !Number.isFinite(daily.temperature_2m_max[0]) || !Number.isFinite(daily.temperature_2m_min[0])) {
@@ -97,6 +136,7 @@ export function parseWeather(payload: string, city: string): Weather {
   report.high = Math.round(daily.temperature_2m_max[0]);
   report.humidity = Math.round(now.relative_humidity_2m);
   report.time = now.time.slice(0, 16);
+  report.forecast = readForecast(daily);
   if (report.description.includes('雪')) {
     report.scene = 'snow';
   } else if (now.is_day === 0 && now.weather_code >= 51) {

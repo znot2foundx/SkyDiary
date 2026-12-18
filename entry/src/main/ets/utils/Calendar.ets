@@ -26,3 +26,14 @@ export function clockText(timestamp: number): string {
 export function countDays(keys: string[]): number {
   return new Set<string>(keys).size;
 }
+
+const DAILY_PROMPTS: string[] = [
+  '今天，有什么想记住的瞬间？', '今天的天空，让你想起了什么？',
+  '如果今天是一张照片，你会拍下什么？', '今天听到的哪句话，让你停了一下？',
+  '今天有什么意料之外的小事？', '回家的路上，你注意到了什么？',
+  '今天的哪一刻，你很想和别人分享？'
+];
+
+export function dailyPrompt(day: string): string {
+  return DAILY_PROMPTS[dateFromKey(day).getDay()];
+}

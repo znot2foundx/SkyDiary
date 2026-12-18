@@ -8,6 +8,7 @@ import { DiaryList } from './DiaryList';
 import { DiaryEditor } from './DiaryEditor';
 import { DiaryDetail } from './DiaryDetail';
 import { CityPage } from './CityPage';
+import { ForecastPage } from './ForecastPage';
 import { ReviewPage } from './ReviewPage';
 import { MyPage } from './MyPage';
 import { CalendarDrawer } from '../components/CalendarDrawer';
@@ -24,6 +25,7 @@ struct Index {
   @Local vm: DiaryViewModel = new DiaryViewModel();
   @Local weather: WeatherViewModel = new WeatherViewModel();
   private stack: NavPathStack = new NavPathStack();
+  private clockId: number = -1;
 
   aboutToAppear(): void {
     const context = this.getUIContext().getHostContext();
@@ -37,6 +39,29 @@ struct Index {
     this.today = dayKey();
     this.weather.resume();
     this.updateStatus();
+    this.stopClock();
+    this.clockId = setInterval(() => {
+      const now = dayKey();
+      if (now !== this.today) {
+        this.today = now;
+        this.weather.refresh();
+      } else {
+        this.weather.resume();
+      }
+    }, 60000);
+  }
+
+  private stopClock(): void {
+    if (this.clockId >= 0) clearInterval(this.clockId);
+    this.clockId = -1;
+  }
+
+  onPageHide(): void {
+    this.stopClock();
+  }
+
+  aboutToDisappear(): void {
+    this.stopClock();
   }
 
   @Monitor('tab', 'rootVisible', 'weather.report', 'vm.loading', 'vm.failed')
@@ -80,6 +105,8 @@ struct Index {
       DiaryDetail({ diaryId: param as number, vm: this.vm, stack: this.stack })
     } else if (name === 'cities') {
       CityPage({ vm: this.weather, stack: this.stack })
+    } else if (name === 'forecast') {
+      ForecastPage({ vm: this.weather, stack: this.stack })
     }
   }
 
@@ -133,6 +160,7 @@ struct Index {
                 write: () => this.write(), calendar: () => this.setCalendar(true),
                 open: (id: number) => this.stack.pushPathByName('detail', id),
                 cities: () => this.stack.pushPathByName('cities', 0),
+                forecast: () => this.stack.pushPathByName('forecast', 0),
                 seeAll: () => this.tab = 1 })
             } else {
               Column() {
