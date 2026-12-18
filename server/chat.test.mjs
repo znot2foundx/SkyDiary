@@ -1,3 +1,4 @@
+import { chatEffect, normalizeEffect } from './atmosphere.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildMessages, createChatServer } from './chat.mjs';
@@ -174,4 +175,56 @@ test('Qwen3 uses an escaped prompt and only accepts the structured final text', 
   assert.equal(qwenReply({ response: '{"reply":"第一行\\n下一行"}' }), '第一行\n下一行');
   for (const response of ['{}', '乱码', '{"reply":123}', '{"reply":"a","other":"b"}',
     '{"reply":"<think>hidden</think>"}']) assert.equal(qwenReply({ response }), '');
+});
+
+test('effect contract drops arbitrary fields and bounds finite values', () => {
+  for (const bad of [null, 'rain', [], {}, { type: 'night' }, { type: 'sunshine', duration: '30' },
+    { type: 'light_rain', intensity: NaN }, { type: 'starry_sky', url: 'file://x' }]) {
+    assert.equal(normalizeEffect(bad), undefined);
+  }
+  assert.deepEqual(normalizeEffect({ type: 'sunshine', duration: -2, intensity: 9 }),
+    { type: 'sunshine', duration: 5, intensity: 1 });
+  assert.deepEqual(normalizeEffect({ type: 'light_rain', duration: 90, intensity: -1 }),
+    { type: 'light_rain', duration: 30, intensity: 0 });
+});
+
+test('explicit choices work with a text-only provider and override guesses', () => {
+  assert.deepEqual(chatEffect('可以让我看看星星吗？', { type: 'sunshine' }),
+    { type: 'starry_sky', duration: 15, intensity: 0.7 });
+  assert.equal(chatEffect('想听一会儿细雨').type, 'light_rain');
+  assert.deepEqual(chatEffect('来一点阳光，持续 60 秒'), { type: 'sunshine', duration: 30, intensity: 0.7 });
+  assert.deepEqual(chatEffect('恢复原样'), { type: 'reset' });
+  for (const text of ['不想看星星了', '好累，今天下雨了。', '我想知道明天会下雨吗？', '我想起了那片星空', '不要恢复原样']) {
+    assert.equal(chatEffect(text, { type: 'light_rain' }), undefined);
+  }
+});
+
+test('Qwen uses scene enum only on invitation, preserving the ordinary chat and writing formats', () => {
+  const messages = buildMessages({ ...body, messages: [{ ...question, content: '想安静一会，换个背景吧' }] });
+  const request = qwenRequest(messages, 'free_chat');
+  assert.deepEqual(request.format.properties.scene.enum, ['sunshine', 'light_rain', 'starry_sky', 'reset', 'none']);
+  assert.deepEqual(qwenRequest(buildMessages(body), 'free_chat').format.required, ['reply']);
+  assert.deepEqual(qwenRequest(messages, 'letter').format.required, ['reply']);
+  const result = qwenReply({ response: '{"scene":"light_rain","reply":"一起坐坐吧。"}' }, 'free_chat');
+  assert.equal(chatEffect(messages.at(-1).content, result.uiEffect).type, 'light_rain');
+  assert.equal(result.reply, '一起坐坐吧。');
+});
+
+test('HTTP keeps text when the suggestion is missing or malformed, never replays earlier turns', async t => {
+  let uiEffect;
+  const call = await run(t, async () => ({ reply: '好呀', uiEffect }));
+  const invitation = { ...body, messages: [{ ...question, content: '换个氛围吧' }] };
+  for (uiEffect of [undefined, { type: 'script' }, { type: 'sunshine', intensity: null }, { type: 'reset' }]) {
+    assert.deepEqual(await (await call(invitation)).json(), { reply: '好呀' });
+  }
+  uiEffect = { type: 'sunshine' };
+  assert.deepEqual(await (await call(invitation)).json(),
+    { reply: '好呀', uiEffect: { type: 'sunshine', duration: 15, intensity: 0.7 } });
+  assert.deepEqual(await (await call({ ...body, messages: [...invitation.messages,
+    { role: 'assistant', content: '好呀' }, question] })).json(), { reply: '好呀' });
+});
+
+test('writing results cannot decorate the UI, even when the source asks', async t => {
+  const call = await run(t, async () => ({ reply: '一盏灯', uiEffect: { type: 'light_rain' } }), 5000, '/api/writing');
+  assert.deepEqual(await (await call({ ...excerpt, source: '给我一点阳光' })).json(), { reply: '一盏灯' });
 });

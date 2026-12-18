@@ -12,13 +12,19 @@ const cases = [
   ['free_chat', '今天的日记，可以从哪里写起？'],
   ['free_chat', '回家路上风很大，我在路口买了一袋热栗子。'],
   ['free_chat', '答辩没发挥好。准备了这么久，还是没说出最想说的话。'],
+  ['free_chat', '可以让我看看星星吗？', undefined, 'starry_sky'],
+  ['free_chat', '想听一会儿细雨。', undefined, 'light_rain'],
+  ['free_chat', '来一点阳光吧。', undefined, 'sunshine'],
+  ['free_chat', '恢复原样。', undefined, 'reset'],
+  ['free_chat', '今天路上下雨了，不用换背景。'],
+  ['free_chat', '想放松一会儿，帮我挑个安静的背景吧。', undefined, 'choose'],
   ['draft', '下班后绕到湖边走了一圈。\n风有点凉，长椅上卧着一只橘猫。'],
   ['polish', '今天我走回去的时候，我在路上看到一片落叶，然后我捡了起来，夹在书里。'],
   ['excerpt', '晚风吹过湖面', '我想接着写，能给一个具体的小问题吗？'],
   ['letter', '公交车开走了。我本来有点烦，可站台旁的小狗靠着我的鞋睡着了，就等了下一班。']
 ];
 
-for (const [scene, source, question] of cases) {
+for (const [scene, source, question, expected] of cases) {
   const chat = scene === 'free_chat';
   const input = chat ? { scene, messages: [{ role: 'user', content: source }] } :
     { scene, version: 1, consent: true, source, question };
@@ -30,8 +36,13 @@ for (const [scene, source, question] of cases) {
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input)
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    const { reply } = await res.json();
+    const { reply, uiEffect } = await res.json();
     const flags = [];
+    if (expected !== 'choose' && expected !== uiEffect?.type) {
+      flags.push('氛围与预期不符');
+      process.exitCode = 1;
+    }
+    if (uiEffect) console.log(uiEffect);
     if (chat && echoesUser(input.messages, reply)) flags.push('可能复述');
     if (source.includes('先听') && /[?？]/.test(reply)) flags.push('倾听时追问');
     if (/作为一个|作为AI|作为一名|\[你的名字\]|祝您|再接再厉/.test(reply)) flags.push('套语或占位符');

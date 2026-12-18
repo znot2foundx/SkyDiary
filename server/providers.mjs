@@ -1,6 +1,7 @@
 // Only the local adapter is wired to the application. The HTTPS adapter is for
 // a future explicitly authorized provider. No credentials are read at startup.
 import { echoesUser, withExamples } from './prompts.mjs';
+import { scenes, sceneInstruction } from './atmosphere.mjs';
 export const model = process.env.SKY_MODEL?.trim() || 'qwen:4b';
 
 export async function modelAvailable() {
@@ -23,19 +24,23 @@ function options(scene) {
 // ChatML format with a constrained JSON reply, escaping reserved delimiters.
 export function qwenRequest(messages, scene) {
   const draft = scene === 'draft';
+  const guide = scene === 'free_chat' ? sceneInstruction(messages.at(-1)?.content ?? '') : '';
   const instruction = draft ? '请分别把短标题写进 title，第一人称正文写进 reply。不要在正文重复标题。' :
     '只返回一个 JSON 对象，reply 字段是可以直接发给用户的中文正文。';
   const lines = messages.map(({ role, content }) => {
     if (!['user', 'assistant', 'system'].includes(role)) throw new Error('invalid_role');
     const safe = content.replaceAll('<|', '＜|').replaceAll('|>', '|＞');
-    const format = role === 'system' ? instruction : '';
+    const format = role === 'system' ? instruction + guide : '';
     return '<|im_start|>' + role + '\n' + safe + format + '<|im_end|>\n';
   });
   return {
     raw: true,
     prompt: lines.join('') + '<|im_start|>assistant\n<think>\n\n</think>\n\n',
-    format: { type: 'object', properties: { ...(draft ? { title: { type: 'string' } } : {}), reply: { type: 'string' } },
-      required: draft ? ['title', 'reply'] : ['reply'], additionalProperties: false }
+    format: { type: 'object', properties: {
+      ...(draft ? { title: { type: 'string' } } : {}),
+      ...(guide ? { scene: { type: 'string', enum: [...scenes, 'reset', 'none'] } } : {}),
+      reply: { type: 'string' }
+    }, required: draft ? ['title', 'reply'] : (guide ? ['scene', 'reply'] : ['reply']), additionalProperties: false }
   };
 }
 
@@ -43,12 +48,14 @@ export function qwenReply(data, scene) {
   try {
     const result = JSON.parse(data.response);
     const draft = scene === 'draft';
-    if (Object.keys(result).length !== (draft ? 2 : 1) || typeof result.reply !== 'string' || !result.reply.trim()) return '';
+    const decorated = scene === 'free_chat' && Object.hasOwn(result, 'scene');
+    if (Object.keys(result).length !== (draft || decorated ? 2 : 1) ||
+        typeof result.reply !== 'string' || !result.reply.trim()) return '';
     if (draft && (typeof result.title !== 'string' || !result.title.trim() ||
         result.title.length > 60 || /[\r\n]/.test(result.title))) return '';
     const text = draft ? result.title.trim() + '\n' + result.reply.trim() : result.reply;
     if (/<\/?think>|<\|im_|^\s*(?:首先[，,]用户|用户(?:要求|说[：:])|我需要(?:遵守|根据))/im.test(text)) return '';
-    return text;
+    return decorated ? { reply: text, uiEffect: { type: result.scene } } : text;
   } catch {
     return '';
   }
@@ -78,12 +85,12 @@ export async function localModel(messages, signal, scene) {
   const prepared = /^qwen:/i.test(model) || (model === 'qwen3:4b' && scene === 'free_chat')
     ? withExamples(messages, scene) : messages;
   const text = await generate(prepared, signal, scene);
-  if (scene !== 'free_chat' || !echoesUser(messages, text)) return text;
+  if (scene !== 'free_chat' || !echoesUser(messages, text?.reply ?? text)) return text;
   // 仅自由聊天近乎逐字复读时再尝试一次，沿用原超时，不重发日记。
   const followup = { role: 'user', content: '朋友说：“' + messages.at(-1).content +
     '”\n给朋友一句贴心的回应，让对方知道你在听。只写回复，尊重对方的要求。' };
   const revised = await generate([...messages.slice(0, -1), followup], signal, scene);
-  return echoesUser(messages, revised) ? '' : revised;
+  return echoesUser(messages, revised?.reply ?? revised) ? '' : revised;
 }
 
 // The caller must supply a trusted, user-confirmed HTTPS base URL. Never accept

@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 
 import { conversationPrompt, writingMessages, outputText } from './prompts.mjs';
 import { localModel, modelAvailable, model as MODEL } from './providers.mjs';
+import { chatEffect } from './atmosphere.mjs';
 
 class RequestError extends Error {
   constructor(status, code) {
@@ -67,7 +68,7 @@ export function createChatServer(generate = localModel, timeoutMs = 75000, avail
     try {
       if (req.headers.origin) throw new RequestError(403, 'browser_denied');
       if (req.method === 'GET' && req.url === '/health') {
-        return send(res, 200, { service: 'sky-diary', model: MODEL, writingVersion: 1, busy });
+        return send(res, 200, { service: 'sky-diary', model: MODEL, writingVersion: 1, atmosphereVersion: 1, busy });
       }
       if (req.method === 'GET' && req.url === '/api/status') {
         const installed = await available();
@@ -85,11 +86,14 @@ export function createChatServer(generate = localModel, timeoutMs = 75000, avail
       if (busy) throw new RequestError(429, 'busy');
       busy = running = true;
       timer = setTimeout(() => controller.abort(), timeoutMs);
-      const text = outputText(input.scene, await generate(messages, controller.signal, input.scene));
+      const result = await generate(messages, controller.signal, input.scene);
+      if (controller.signal.aborted) throw new RequestError(504, 'timeout');
+      const text = outputText(input.scene, result?.reply ?? result);
       if (typeof text !== 'string' || !text.trim() || text.length > 1600) {
         throw new RequestError(502, 'invalid_reply');
       }
-      send(res, 200, { reply: text.trim() });
+      const uiEffect = writing ? undefined : chatEffect(messages.at(-1).content, result?.uiEffect);
+      send(res, 200, { reply: text.trim(), uiEffect });
     } catch (err) {
       if (controller.signal.aborted) send(res, 504, { error: 'timeout' });
       else if (err instanceof RequestError) send(res, err.status, { error: err.message });
