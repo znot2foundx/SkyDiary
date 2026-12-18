@@ -1,3 +1,5 @@
+import { Atmosphere, EffectSuggestion, validateEffect } from './Atmosphere';
+
 export const MAX_INPUT: number = 600;
 export const MAX_TURNS: number = 40;
 
@@ -25,6 +27,12 @@ interface ChatRequest {
 
 interface ChatResponse {
   reply: string;
+  uiEffect?: EffectSuggestion;
+}
+
+export interface ChatResult {
+  reply: string;
+  uiEffect?: Atmosphere;
 }
 
 interface ModelProfile {
@@ -61,11 +69,15 @@ export function chatPayload(turns: ChatTurn[], raw: string): string {
 }
 
 export function readReply(raw: string): string {
+  return readChatResponse(raw).reply;
+}
+
+export function readChatResponse(raw: string): ChatResult {
   const data = JSON.parse(raw) as ChatResponse;
   if (!data || typeof data.reply !== 'string' || data.reply.length > 1600 || !data.reply.trim()) {
     throw new Error('回复内容无效');
   }
-  return data.reply.trim();
+  return { reply: data.reply.trim(), uiEffect: validateEffect(data.uiEffect) };
 }
 
 export function chatFailure(status: number): string {

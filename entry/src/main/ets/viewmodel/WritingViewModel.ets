@@ -17,7 +17,7 @@ export class WritingViewModel {
     this.error = '';
     try {
       const payload = writingPayload(scene, source, question, true);
-      const result = await this.service.ask(payload, true);
+      const result = await this.service.write(payload);
       if (this.generation === token) this.result = result;
     } catch (err) {
       if (this.generation === token) this.error = err.message || '暂时没有收到回复';

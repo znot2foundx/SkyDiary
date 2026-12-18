@@ -2,6 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { ChatTurn, chatPayload, MAX_INPUT, MAX_TURNS } from '../model/Chat';
 import { ChatRepository } from '../repository/ChatRepository';
 import { ChatService } from '../service/ChatService';
+import { AtmosphereViewModel } from './AtmosphereViewModel';
 
 @ObservedV2
 export class ChatViewModel {
@@ -17,8 +18,10 @@ export class ChatViewModel {
   private generation: number = 0;
   private repository: ChatRepository = new ChatRepository();
   private service: ChatService = new ChatService();
+  readonly atmosphere: AtmosphereViewModel = new AtmosphereViewModel();
 
   async init(context: common.Context): Promise<void> {
+    this.atmosphere.init(context);
     this.saving = true;
     try {
       this.keep = await this.repository.open(context);
@@ -47,9 +50,11 @@ export class ChatViewModel {
     this.failure = '';
     try {
       const text = this.pending;
-      const reply = await this.service.ask(chatPayload(this.turns, text));
+      const ticket = this.atmosphere.ticket();
+      const result = await this.service.chat(chatPayload(this.turns, text));
       if (token !== this.generation) return;
-      this.turns = this.turns.concat([new ChatTurn(text, reply, Date.now())]).slice(-MAX_TURNS);
+      this.turns = this.turns.concat([new ChatTurn(text, result.reply, Date.now())]).slice(-MAX_TURNS);
+      this.atmosphere.accept(ticket, result.uiEffect);
       this.pending = '';
       this.waiting = false;
       if (this.keep && this.storageReady) await this.persist(true, this.turns);
@@ -62,6 +67,7 @@ export class ChatViewModel {
 
   // 用户停止时回填原文。旧请求晚到也不能在清空后重新出现。
   stop(): void {
+    this.atmosphere.reset();
     this.generation++;
     this.service.cancel();
     if (this.pending) this.draft = this.pending;

@@ -1,5 +1,5 @@
 import { http } from '@kit.NetworkKit';
-import { chatFailure, describeModel, readReply } from '../model/Chat';
+import { ChatResult, chatFailure, describeModel, readChatResponse } from '../model/Chat';
 
 // 模拟器回环端口经 hdc rport 转到开发机。离线时不切换到第三方服务。
 const ADDRESS: string = 'http://127.0.0.1:18763/api/';
@@ -30,13 +30,21 @@ export class ChatService {
     request?.destroy();
   }
 
-  async ask(body: string, writing: boolean = false): Promise<string> {
+  async write(body: string): Promise<string> {
+    return (await this.request(body, 'writing')).reply;
+  }
+
+  async chat(body: string): Promise<ChatResult> {
+    return this.request(body, 'chat');
+  }
+
+  private async request(body: string, endpoint: string): Promise<ChatResult> {
     const request = http.createHttp();
     this.active = request;
     try {
       let response: http.HttpResponse;
       try {
-        response = await request.request(ADDRESS + (writing ? 'writing' : 'chat'), {
+        response = await request.request(ADDRESS + endpoint, {
           method: http.RequestMethod.POST,
           header: { 'Content-Type': 'application/json' },
           extraData: body,
@@ -51,7 +59,7 @@ export class ChatService {
       if (response.responseCode !== 200) throw new Error(chatFailure(response.responseCode));
       if (typeof response.result !== 'string') throw new Error(chatFailure(502));
       try {
-        return readReply(response.result);
+        return readChatResponse(response.result);
       } catch {
         throw new Error(chatFailure(502));
       }
