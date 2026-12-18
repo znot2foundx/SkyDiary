@@ -3,6 +3,7 @@ import { DiaryViewModel } from '../viewmodel/DiaryViewModel';
 import { FACES, IconButton, TopBar } from '../components/Common';
 import { clockText, prettyDay } from '../utils/Calendar';
 import { Theme } from '../constants/Theme';
+import { notice } from '../utils/Notice';
 
 @ComponentV2
 export struct DiaryDetail {
@@ -20,7 +21,7 @@ export struct DiaryDetail {
       await this.vm.remove(this.diaryId);
       this.stack.pop();
     } catch {
-      this.getUIContext().getPromptAction().showToast({ message: '删除失败，请稍后重试' });
+      notice(this.getUIContext(), '删除失败，请稍后重试');
     }
   }
 

@@ -1,0 +1,47 @@
+import { Theme } from '../constants/Theme';
+import { WeatherViewModel } from '../viewmodel/WeatherViewModel';
+
+@ComponentV2
+export struct MyPage {
+  @Require @Param weather: WeatherViewModel;
+  @Event cities: () => void = () => {};
+
+  build() {
+    Scroll() {
+      Column({ space: 18 }) {
+        Text('我的').fontSize(26).fontWeight(FontWeight.Bold).fontColor(Theme.ink)
+        Row({ space: 14 }) {
+          Image($r('app.media.app_icon')).width(54).height(54).borderRadius(17)
+          Column({ space: 4 }) {
+            Text('晴空日记').fontSize(20).fontWeight(FontWeight.Bold).fontColor(Theme.ink)
+            Text('记录天气，也记录心情。').fontSize(14).fontColor(Theme.soft)
+          }.alignItems(HorizontalAlign.Start)
+        }.padding({ top: 14, bottom: 14 })
+        Row({ space: 12 }) {
+          Image($r('app.media.ic_place')).width(22).height(22).fillColor(Theme.accent)
+          Text('天气城市').fontSize(16).fontColor(Theme.ink)
+          Blank()
+          Text(this.weather.city.name).fontSize(15).fontColor(Theme.soft)
+          Image($r('app.media.ic_right')).height(17).width(17).fillColor(Theme.soft)
+        }.width('100%').padding(18).borderRadius(18).backgroundColor(Theme.white)
+        .onClick(() => this.cities())
+        if (this.weather.storageError) {
+          Text('天气偏好暂时无法保存，请检查设备存储空间。').fontSize(14).fontColor(Theme.red)
+        }
+        Column({ space: 14 }) {
+          Row({ space: 10 }) {
+            Image($r('app.media.ic_lock')).width(20).height(20).fillColor(Theme.accent)
+            Text('数据与隐私').fontSize(17).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
+          }
+          Text('日记保存在这台设备的加密数据库中。清除应用数据或卸载应用会删除本地日记。')
+            .fontColor(Theme.soft).fontSize(14).lineHeight(24)
+          Divider().color(Theme.line)
+          Text('天气由 Open-Meteo 提供。请求仅携带所选城市的公共坐标和天气参数，不读取设备定位，也不发送日记。')
+            .fontColor(Theme.soft).fontSize(14).lineHeight(24)
+          Text('open-meteo.com  ·  CC BY 4.0').fontColor(Theme.accent).fontSize(13)
+        }.padding(19).width('100%').backgroundColor(Theme.white).borderRadius(Theme.corner)
+        .alignItems(HorizontalAlign.Start)
+      }.width('100%').padding(Theme.edge).alignItems(HorizontalAlign.Start)
+    }.width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off)
+  }
+}

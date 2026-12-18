@@ -3,6 +3,7 @@ import { DiaryViewModel } from '../viewmodel/DiaryViewModel';
 import { MoodPicker, TopBar } from '../components/Common';
 import { dateFromKey, dayKey, prettyDay } from '../utils/Calendar';
 import { Theme } from '../constants/Theme';
+import { notice } from '../utils/Notice';
 
 @ComponentV2
 export struct DiaryEditor {
@@ -61,7 +62,7 @@ export struct DiaryEditor {
       return;
     }
     if (!this.content.trim()) {
-      this.getUIContext().getPromptAction().showToast({ message: '先写下一点内容吧' });
+      notice(this.getUIContext(), '先写下一点内容吧');
       return;
     }
     const entry = new Diary();
@@ -77,10 +78,10 @@ export struct DiaryEditor {
     try {
       await this.vm.save(entry);
     } catch {
-      this.getUIContext().getPromptAction().showToast({ message: '保存失败，文字已保留，请重试' });
+      notice(this.getUIContext(), '保存失败，文字已保留，请重试');
       return;
     }
-    this.getUIContext().getPromptAction().showToast({ message: '日记已保存' });
+    notice(this.getUIContext(), '日记已保存');
     if (this.args.id === 0) {
       this.stack.replacePathByName('detail', entry.id);
     } else {

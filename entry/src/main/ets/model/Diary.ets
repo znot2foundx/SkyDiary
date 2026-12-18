@@ -10,7 +10,15 @@ export class Diary {
 }
 
 export class EditorArgs {
-  constructor(public id: number = 0, public mood: number = 1, public weather: string = '') {}
+  id: number;
+  mood: number;
+  weather: string;
+
+  constructor(id: number = 0, mood: number = 1, weather: string = '') {
+    this.id = id;
+    this.mood = mood;
+    this.weather = weather;
+  }
 }
 
 export const MOODS: string[] = ['开心', '平静', '期待', '低落', '疲惫'];
