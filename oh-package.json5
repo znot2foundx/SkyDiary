@@ -1,0 +1,8 @@
+{
+  "modelVersion": "6.0.2",
+  "name": "sky-diary",
+  "version": "1.0.0",
+  "description": "晴空日记 · 天气与生活记录",
+  "dependencies": {},
+  "devDependencies": { "@ohos/hypium": "1.0.25" }
+}
