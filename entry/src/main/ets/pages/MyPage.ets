@@ -1,10 +1,25 @@
 import { Theme } from '../constants/Theme';
+import { ChatService } from '../service/ChatService';
 import { WeatherViewModel } from '../viewmodel/WeatherViewModel';
 
 @ComponentV2
 export struct MyPage {
   @Require @Param weather: WeatherViewModel;
   @Event cities: () => void = () => {};
+  @Local checking: boolean = false;
+  @Local profile: string = '使用相连电脑上的 Ollama。检查连接只核对服务与模型，不发送聊天或日记。';
+
+  private async checkModel(): Promise<void> {
+    if (this.checking) return;
+    this.checking = true;
+    try {
+      this.profile = await new ChatService().check();
+    } catch {
+      this.profile = '连接失败，请检查电脑上的树洞服务。';
+    } finally {
+      this.checking = false;
+    }
+  }
 
   build() {
     Scroll() {
@@ -28,6 +43,17 @@ export struct MyPage {
         if (this.weather.storageError) {
           Text('天气偏好暂时无法保存，请检查设备存储空间。').fontSize(14).fontColor(Theme.red)
         }
+        Column({ space: 9 }) {
+          Row({ space: 10 }) {
+            Image($r('app.media.ic_tree')).width(23).height(23).colorFilter(Theme.tint(Theme.accent))
+            Text('树洞模型').fontSize(17).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
+            Blank()
+            Button(this.checking ? '检查中…' : '检查连接').height(34).fontSize(14).fontColor(Theme.accent)
+              .backgroundColor(Theme.mint).enabled(!this.checking).onClick(() => this.checkModel())
+          }.width('100%')
+          Text(this.profile).fontColor(Theme.soft).fontSize(14).lineHeight(22)
+        }.width('100%').alignItems(HorizontalAlign.Start).padding(18).borderRadius(Theme.corner)
+        .backgroundColor(Theme.white)
         Column({ space: 14 }) {
           Row({ space: 10 }) {
             Image($r('app.media.ic_lock')).width(20).height(20).colorFilter(Theme.tint(Theme.accent))

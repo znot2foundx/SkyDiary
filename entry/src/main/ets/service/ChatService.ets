@@ -1,11 +1,28 @@
 import { http } from '@kit.NetworkKit';
-import { chatFailure, readReply } from '../model/Chat';
+import { chatFailure, describeModel, readReply } from '../model/Chat';
 
 // 模拟器回环端口经 hdc rport 转到开发机。离线时不切换到第三方服务。
 const ADDRESS: string = 'http://127.0.0.1:18763/api/';
 
 export class ChatService {
   private active?: http.HttpRequest;
+
+  async check(): Promise<string> {
+    const request = http.createHttp();
+    try {
+      const response = await request.request(ADDRESS + 'status', {
+        method: http.RequestMethod.GET, expectDataType: http.HttpDataType.STRING,
+        usingCache: false, connectTimeout: 3000, readTimeout: 5500
+      });
+      if (response.responseCode !== 200) return chatFailure(response.responseCode);
+      if (typeof response.result === 'string') return describeModel(response.result);
+      return chatFailure(502);
+    } catch {
+      return chatFailure(0);
+    } finally {
+      request.destroy();
+    }
+  }
 
   cancel(): void {
     const request = this.active;

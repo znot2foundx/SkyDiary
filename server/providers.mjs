@@ -1,7 +1,15 @@
 // Only the local adapter is wired to the application. The HTTPS adapter is for
 // a future explicitly authorized provider. No credentials are read at startup.
-import { withExamples } from './prompts.mjs';
+import { echoesUser, withExamples } from './prompts.mjs';
 export const model = process.env.SKY_MODEL?.trim() || 'qwen:4b';
+
+export async function modelAvailable() {
+  const response = await fetch('http://127.0.0.1:11434/api/tags',
+    { signal: AbortSignal.timeout(3000), redirect: 'error' });
+  if (!response.ok) return false;
+  const tags = await response.json();
+  return Array.isArray(tags.models) && tags.models.some(item => item.name === model);
+}
 
 function options(scene) {
   const short = scene === 'free_chat' || scene === 'excerpt';
@@ -11,19 +19,31 @@ function options(scene) {
   };
 }
 
-export async function localModel(messages, signal, scene) {
+async function generate(messages, signal, scene) {
   const settings = options(scene);
   const result = await fetch('http://127.0.0.1:11434/api/chat', {
     method: 'POST', signal, redirect: 'error',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model, messages: withExamples(messages, scene), stream: false, keep_alive: '5m',
+      model, messages, stream: false, keep_alive: '5m',
+      ...(/^qwen3/i.test(model) ? { think: false } : {}),
       options: { num_ctx: 4096, num_predict: settings.maxTokens, temperature: settings.temperature }
     })
   });
   if (!result.ok) throw new Error('model_unavailable');
   const data = await result.json();
   return data.done_reason === 'length' ? '' : data.message?.content;
+}
+
+export async function localModel(messages, signal, scene) {
+  // 老版本千问需要格式示例。新版只给任务本身，降低复制示例的概率。
+  const prepared = /^qwen:/i.test(model) ? withExamples(messages, scene) : messages;
+  const text = await generate(prepared, signal, scene);
+  if (scene !== 'free_chat' || !echoesUser(messages, text)) return text;
+  // 仅自由聊天近乎逐字复读时再尝试一次，沿用原超时，不重发日记。
+  const followup = { role: 'user', content: '朋友说：“' + messages.at(-1).content +
+    '”\n给朋友一句贴心的回应，让对方知道你在听。只写回复，尊重对方的要求。' };
+  return generate([...messages.slice(0, -1), followup], signal, scene);
 }
 
 // The caller must supply a trusted, user-confirmed HTTPS base URL. Never accept

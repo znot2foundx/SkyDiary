@@ -3,7 +3,7 @@
 param(
   [string]$Device = '',
   [string]$DevEcoHome = 'D:\tools\Huawei\DevEco Studio',
-  [string]$Model = 'qwen:4b'
+  [string]$Model = ''
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -28,6 +28,9 @@ if (!$tags) {
   }
 }
 if (!$tags) { throw 'Ollama unavailable on 127.0.0.1:11434.' }
+if (!$Model) {
+  $Model = if ($tags.models.name -contains 'qwen3:4b') { 'qwen3:4b' } else { 'qwen:4b' }
+}
 if ($tags.models.name -notcontains $Model) { throw "Local model missing. Install with: ollama pull $Model" }
 if (!$Device) {
   $targets = @(& $hdc list targets | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^\[' })

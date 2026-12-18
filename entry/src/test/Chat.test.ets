@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { ChatTurn, chatFailure, chatPayload, readReply } from '../main/ets/model/Chat';
+import { ChatTurn, chatFailure, chatPayload, describeModel, readReply } from '../main/ets/model/Chat';
 
 interface Message {
   content: string;
@@ -51,11 +51,20 @@ export default function chatTest() {
       expect(readReply('{"reply":" 你好 ","uiEffect":"ignored"}')).assertEqual('你好');
     });
     it('distinguishRetryCauses', 0, () => {
+      expect(chatFailure(404).includes('更新')).assertTrue();
       expect(chatFailure(429).includes('处理')).assertTrue();
       expect(chatFailure(504).includes('超时')).assertTrue();
       expect(chatFailure(503).includes('模型')).assertTrue();
       expect(chatFailure(502).includes('不完整')).assertTrue();
       expect(chatFailure(0).includes('start-chat')).assertTrue();
+    });
+    it('checkLocalProviderWithoutChat', 0, () => {
+      const profile = '{"provider":"ollama","model":"qwen3:4b","installed":true,"busy":false}';
+      expect(describeModel(profile).includes('qwen3:4b')).assertTrue();
+      expect(describeModel(profile.replace('true', 'false')).includes('尚未安装')).assertTrue();
+      let rejected = false;
+      try { describeModel(profile.replace('ollama', 'external')); } catch { rejected = true; }
+      expect(rejected).assertTrue();
     });
   });
 }

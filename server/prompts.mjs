@@ -25,8 +25,8 @@ const instructions = new Map([
   ['excerpt', '只结合这段摘录回答用户的问题。像一起读这一页，轻轻点出一句具体的话。两三句话即可。'],
   ['polish', '你是细心的中文编辑。保持原文的叙述人称、事实、时序和语气，仅整理断句、重复和生硬的词。' +
     '不扩写，不添加感悟、场景或结尾，保留原文的留白。只输出润色后的正文，不加说明、引号或标题。'],
-  ['letter', '给写下这段文字的人回一封短笺。选一个最有分量的细节，谈谈读到它时你留意到的东西，给对方一点余地。' +
-    '直接写给“你”，约 80 至 150 字，分成两小段。不要逐句复述、劝人振作或给出计划。只输出信的正文，不写称呼和落款。'],
+  ['letter', '你刚收到一张朋友写来的明信片。给朋友回一封简短的信。从文中一个细微的动作或物件起笔，自然地写出它打动你的地方。' +
+    '用第二人称，分成两小段，约 80 至 150 字。不要总结、说教、提建议或添加原文没有的经历。直接写信的正文，省略称呼、祝福语和落款。'],
   ['draft', '把用户自己说的片段按原顺序整理成一篇第一人称短日记，保留口语和有画面感的词。' +
     '只写素材中的事，素材少就写短些，不自创时间地点，不要替作者总结道理。' +
     '第一行只写一个简短标题（不超过 14 个字），换行后直接写正文，不能有“标题”“正文”等标记。']
@@ -60,7 +60,8 @@ export function outputText(scene, raw) {
     value = value.replace(/^(?:#+\s*|标题[：:]\s*)/, '').replace(/\n+正文[：:]\s*/, '\n');
   }
   if (scene === 'letter') {
-    value = value.replace(/\n+\s*[—\-]*\s*晴空\s*$/, '');
+    value = value.replace(/^亲爱的[^\n]{0,10}[，：:,]\s*/, '')
+      .replace(/\n+\s*(?:(?:祝好|你的朋友|你的笔友)[，,！!。]?\s*)?[—\-]*\s*(?:晴空|\[(?:你|我)的名字\])\s*$/, '');
   }
   return value.trim();
 }
@@ -75,17 +76,10 @@ export function withExamples(messages, scene) {
       ['【素材】\n我今天晚上回来的时候，路上有风，然后树叶就一直响着，响了一路。', '今晚回来的路上起了风，树叶沙沙响了一路。'],
       ['【素材】\n我想我还是很想很想她的。', '我想，我还是很想很想她。']
     ],
-    letter: [
-      ['【素材】\n早上赶车，爸没说什么，只往我包里塞了两个橘子。',
-        '读到那两个橘子，我在这里停了一下。赶车的早晨那么匆忙，他还是腾出手来，往你包里放了点东西。\n\n有些话到了嘴边说不出来，倒能装进包里，陪你坐一程车。']
-    ],
     free_chat: [
       ['我现在有点乱，先别给我建议。', '嗯，我在听。想到哪儿就说到哪儿。'],
       ['我不知道日记第一句写什么。', '试试从“今天我差点没注意到……”写起。脑海里先冒出来的是什么？'],
       ['准备好久的比赛，第一轮就输了。', '最让人不甘心的，可能是练了那么久，还有好多东西没来得及让人看见。']
-    ],
-    excerpt: [
-      ['【素材】\n走过旧校门，我把步子放慢了。\n【问题】\n该怎么接着写？', '就从“放慢了”往下写吧。步子慢下来的那一刻，你先看向了哪里？']
     ]
   };
   let samples = examples[scene] ?? [];
@@ -100,4 +94,17 @@ export function withExamples(messages, scene) {
     { role: 'user', content }, { role: 'assistant', content: answer }
   ]);
   return [messages[0], ...shots, ...messages.slice(1)];
+}
+export function echoesUser(messages, text) {
+  const last = messages.at(-1).content;
+  if (typeof text !== 'string' || last.length < 10 || /复述|重复|翻译|原话|仿写|润色|改写/.test(last)) return false;
+  const clean = s => s.replace(/[\p{P}\s]/gu, '');
+  const original = clean(last);
+  const reply = clean(text);
+  if (reply.length < 8 || reply.length > original.length * 1.4) return false;
+  let match = 0;
+  for (let i = 1; i < reply.length; i++) {
+    if (original.includes(reply.slice(i - 1, i + 1))) match++;
+  }
+  return match / (reply.length - 1) >= 0.74;
 }

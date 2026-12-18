@@ -1,0 +1,45 @@
+// Optional live evaluation. Uses only synthetic text and the configured loopback relay.
+import { echoesUser } from './prompts.mjs';
+
+const root = 'http://127.0.0.1:18763/api/';
+const status = await (await fetch(root + 'status', { signal: AbortSignal.timeout(6000) })).json();
+if (status.provider !== 'ollama' || !status.installed || status.busy) {
+  throw new Error('Start an idle local model and rerun.');
+}
+console.log('本地模型', status.model);
+const cases = [
+  ['free_chat', '我想说说话，请先听我讲'],
+  ['free_chat', '今天的日记，可以从哪里写起？'],
+  ['free_chat', '回家路上风很大，我在路口买了一袋热栗子。'],
+  ['free_chat', '答辩没发挥好。准备了这么久，还是没说出最想说的话。'],
+  ['draft', '下班后绕到湖边走了一圈。\n风有点凉，长椅上卧着一只橘猫。'],
+  ['polish', '今天我走回去的时候，我在路上看到一片落叶，然后我捡了起来，夹在书里。'],
+  ['excerpt', '晚风吹过湖面', '我想接着写，能给一个具体的小问题吗？'],
+  ['letter', '公交车开走了。我本来有点烦，可站台旁的小狗靠着我的鞋睡着了，就等了下一班。']
+];
+
+for (const [scene, source, question] of cases) {
+  const chat = scene === 'free_chat';
+  const input = chat ? { scene, messages: [{ role: 'user', content: source }] } :
+    { scene, version: 1, consent: true, source, question };
+  const before = Date.now();
+  console.log('\n', scene, source, question ?? '');
+  try {
+    const res = await fetch(root + (chat ? 'chat' : 'writing'), {
+      method: 'POST', signal: AbortSignal.timeout(83000),
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input)
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const { reply } = await res.json();
+    const flags = [];
+    if (chat && echoesUser(input.messages, reply)) flags.push('可能复述');
+    if (source.includes('先听') && /[?？]/.test(reply)) flags.push('倾听时追问');
+    if (/作为一个|作为AI|作为一名|\[你的名字\]|祝您|再接再厉/.test(reply)) flags.push('套语或占位符');
+    if (scene === 'draft' && !reply.includes('\n')) flags.push('标题未分行');
+    console.log(reply);
+    console.log((Date.now() - before) + ' ms', flags.join('、'));
+  } catch (err) {
+    console.error('请求失败', err.message);
+    process.exitCode = 1;
+  }
+}

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildMessages, createChatServer } from './chat.mjs';
 import { compatibleModel } from './providers.mjs';
-import { conversationPrompt, outputText, writingMessages } from './prompts.mjs';
+import { conversationPrompt, echoesUser, outputText, withExamples, writingMessages } from './prompts.mjs';
 
 const question = { role: 'user', content: '  我在湖边散步。  ' };
 const body = { scene: 'free_chat', messages: [question] };
@@ -120,6 +120,7 @@ test('distinct scenes get distinct prompts and preserve original material as quo
   assert.equal(new Set(prompts).size, 3);
   assert.notEqual(conversationPrompt('请先听我讲'), conversationPrompt('给日记一个开头'));
   assert.equal(outputText('draft', '标题：一天\n正文：晚风'), '一天\n晚风');
+  assert.equal(outputText('letter', '一封信\n\n你的朋友，\n[你的名字]'), '一封信');
 });
 
 test('future compatible adapter uses HTTPS, bearer auth and no redirects', async () => {
@@ -135,4 +136,26 @@ test('future compatible adapter uses HTTPS, bearer auth and no redirects', async
     return { ok: true, json: async () => ({ choices: [{ message: { content: '回信' } }] }) };
   });
   assert.equal(await generate([], undefined, 'letter'), '回信');
+});
+
+test('letters have no example facts, echo check accepts direct answers and intentional quotes', () => {
+  const prompt = writingMessages({ version: 1, scene: 'letter', consent: true, source: '湖边的灯' });
+  assert.deepEqual(withExamples(prompt, 'letter'), prompt);
+  const messages = [{ role: 'user', content: '回家路上风很大，我在路口买了一袋热栗子。' }];
+  assert.equal(echoesUser(messages, '回家的路上风很大，我在路口买了一袋热栗子。'), true);
+  assert.equal(echoesUser(messages, '热栗子刚好可以暖手呀。'), false);
+  messages[0].content = '请复述“我在路口买了一袋热栗子”。';
+  assert.equal(echoesUser(messages, messages[0].content), false);
+});
+
+test('status reports only model availability without starting inference', async t => {
+  let invoked = false;
+  const server = createChatServer(() => { invoked = true; }, 5000, async () => true);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const res = await fetch('http://127.0.0.1:' + server.address().port + '/api/status');
+  const profile = await res.json();
+  assert.deepEqual(Object.keys(profile).sort(), ['busy', 'installed', 'model', 'provider']);
+  assert.equal(profile.installed, true);
+  assert.equal(invoked, false);
 });

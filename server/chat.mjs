@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 
 import { conversationPrompt, writingMessages, outputText } from './prompts.mjs';
-import { localModel, model as MODEL } from './providers.mjs';
+import { localModel, modelAvailable, model as MODEL } from './providers.mjs';
 
 class RequestError extends Error {
   constructor(status, code) {
@@ -57,7 +57,7 @@ function send(res, status, payload) {
   res.end(JSON.stringify(payload));
 }
 
-export function createChatServer(generate = localModel, timeoutMs = 75000) {
+export function createChatServer(generate = localModel, timeoutMs = 75000, available = modelAvailable) {
   let busy = false;
   const server = createServer(async (req, res) => {
     let running = false;
@@ -68,6 +68,10 @@ export function createChatServer(generate = localModel, timeoutMs = 75000) {
       if (req.headers.origin) throw new RequestError(403, 'browser_denied');
       if (req.method === 'GET' && req.url === '/health') {
         return send(res, 200, { service: 'sky-diary', model: MODEL, writingVersion: 1, busy });
+      }
+      if (req.method === 'GET' && req.url === '/api/status') {
+        const installed = await available();
+        return send(res, 200, { provider: 'ollama', model: MODEL, installed, busy });
       }
       const writing = req.url === '/api/writing';
       if (req.method !== 'POST' || (!writing && req.url !== '/api/chat')) throw new RequestError(404, 'not_found');

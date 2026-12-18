@@ -27,6 +27,23 @@ interface ChatResponse {
   reply: string;
 }
 
+interface ModelProfile {
+  provider: string;
+  model: string;
+  installed: boolean;
+  busy: boolean;
+}
+
+export function describeModel(raw: string): string {
+  const data = JSON.parse(raw) as ModelProfile;
+  if (!data || data.provider !== 'ollama' || typeof data.model !== 'string' || !data.model.trim() ||
+    data.model.length > 90 || typeof data.busy !== 'boolean' || typeof data.installed !== 'boolean') {
+    throw new Error('服务信息无效');
+  }
+  if (!data.installed) return '尚未安装 ' + data.model + '，请在电脑上检查 Ollama。';
+  return data.model + (data.busy ? '  ·  正在回复' : '  ·  已连接，模型已安装');
+}
+
 // 与日记数据结构彻底分开。仅发送连续、已完成的轮次，不传时间和本地标识。
 export function chatPayload(turns: ChatTurn[], raw: string): string {
   const text = raw.trim();
@@ -53,6 +70,7 @@ export function readReply(raw: string): string {
 
 export function chatFailure(status: number): string {
   switch (status) {
+    case 404: return '请在电脑上运行 stop-chat.ps1，再运行 start-chat.ps1 更新树洞服务。';
     case 429: return '上一条回复还在处理，请稍后重试。';
     case 408:
     case 504: return '等待回复超时，请稍后重试。';
