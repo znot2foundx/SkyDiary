@@ -1,8 +1,8 @@
 import { Diary, EditorArgs, parseTags } from '../model/Diary';
 import { weatherKind, weatherOnDate } from '../model/Sky';
 import { DiaryViewModel } from '../viewmodel/DiaryViewModel';
-import { SkyPicker, TopBar } from '../components/Common';
-import { dateFromKey, dayKey, prettyDay } from '../utils/Calendar';
+import { IconButton, SkyPicker, TopBar } from '../components/Common';
+import { dailyPrompt, dateFromKey, dayKey, prettyDay } from '../utils/Calendar';
 import { Theme } from '../constants/Theme';
 import { notice } from '../utils/Notice';
 
@@ -122,6 +122,13 @@ export struct DiaryEditor {
         Row() {
           TopBar({ title: this.args.id ? '编辑日记' : '写日记', back: () => this.exitEditor() })
           Blank()
+          IconButton({ icon: $r('app.media.ic_tree'), label: '树洞', tint: Theme.accent,
+            action: () => {
+              if (!this.vm.writing) {
+                this.getUIContext().getFocusController().clearFocus();
+                this.stack.pushPathByName('tree', 0);
+              }
+            } })
           Button(this.vm.writing ? '保存中' : '保存').height(38).fontSize(15)
             .backgroundColor(Theme.accent).enabled(!this.vm.writing).onClick(() => this.save())
         }.width('100%').padding({ left: 5, right: Theme.edge, top: 8, bottom: 8 })
@@ -156,7 +163,8 @@ export struct DiaryEditor {
                 .backgroundColor(Color.Transparent).maxLength(60).caretColor(Theme.accent)
                 .onChange((value: string) => this.tags = value)
               Divider().color(Theme.line)
-              TextArea({ text: this.content, placeholder: '今天，有什么想记住的瞬间？' })
+              TextArea({ text: this.content,
+                placeholder: this.date === dayKey() ? dailyPrompt(this.date) : '那天，有什么想记住的瞬间？' })
                 .id('diaryBody').fontSize(17).lineHeight(30).fontColor(Theme.ink).caretColor(Theme.accent)
                 .backgroundColor(Color.Transparent).maxLength(10000).constraintSize({ minHeight: 280 })
                 .padding({ top: 16, bottom: 16, left: 0, right: 0 }).onChange((value: string) => this.content = value)

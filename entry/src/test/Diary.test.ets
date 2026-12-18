@@ -2,13 +2,17 @@ import { describe, it, expect } from '@ohos/hypium';
 import { Diary, displayTitle, matchesDiary, sortDiary, coverEntries, parseTags } from '../main/ets/model/Diary';
 import { monthCells, moveMonth } from '../main/ets/model/Month';
 import { weatherKind, weatherOnDate, UNKNOWN_SKY } from '../main/ets/model/Sky';
-import { countDays, dayKey, dateFromKey } from '../main/ets/utils/Calendar';
+import { countDays, dailyPrompt, dayKey, dateFromKey } from '../main/ets/utils/Calendar';
 
 export default function diaryTest() {
   describe('Diary', () => {
     it('localDateRoundtrip', 0, () => {
       expect(dayKey(new Date(2026, 0, 1, 0, 1))).assertEqual('2026-01-01');
       expect(dayKey(dateFromKey('2024-02-29'))).assertEqual('2024-02-29');
+    });
+    it('dailyWritingPromptsFollowLocalWeek', 0, () => {
+      expect(dailyPrompt('2026-12-18') === dailyPrompt('2026-12-19')).assertFalse();
+      expect(dailyPrompt('2026-12-18')).assertEqual(dailyPrompt('2026-12-25'));
     });
     it('distinctDays', 0, () => {
       expect(countDays(['2026-01-10', '2026-01-10', '2026-01-11'])).assertEqual(2);

@@ -1,0 +1,190 @@
+import { KeyboardAvoidMode } from '@kit.ArkUI';
+import { IconButton, TopBar } from '../components/Common';
+import { Theme } from '../constants/Theme';
+import { ChatTurn, MAX_INPUT } from '../model/Chat';
+import { clockText, dayKey } from '../utils/Calendar';
+import { ChatViewModel } from '../viewmodel/ChatViewModel';
+
+@ComponentV2
+export struct TreeHolePage {
+  @Require @Param vm: ChatViewModel;
+  @Require @Param stack: NavPathStack;
+  private scroller: Scroller = new Scroller();
+  private previousAvoidMode: KeyboardAvoidMode = KeyboardAvoidMode.OFFSET;
+
+  aboutToAppear(): void {
+    this.previousAvoidMode = this.getUIContext().getKeyboardAvoidMode();
+    this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE);
+  }
+
+  private confirmHistory(): void {
+    const keep = this.vm.keep;
+    this.getUIContext().showAlertDialog({
+      title: keep ? '关闭聊天保存？' : '在设备上保存聊天？',
+      message: keep ? '将删除设备上已保存的聊天。本次对话仍可继续，重启后消失。' :
+        '当前及之后的对话会加密保存在设备上，最多保留最近 40 轮。下次打开可接着聊。',
+      primaryButton: { value: '取消', action: () => {} },
+      secondaryButton: { value: keep ? '关闭并删除' : '开启保存', fontColor: keep ? Theme.red : Theme.accent,
+        action: () => this.vm.toggleHistory() }
+    });
+  }
+
+  private confirmClear(): void {
+    this.getUIContext().showAlertDialog({
+      title: '清空树洞？',
+      message: '将清空对话、已保存的聊天和输入框里的文字。日记不会受影响。',
+      primaryButton: { value: '取消', action: () => {} },
+      secondaryButton: { value: '清空', fontColor: Theme.red, action: () => this.vm.clear() }
+    });
+  }
+
+  @Builder
+  header() {
+    Row() {
+      TopBar({ title: '树洞', back: () => this.stack.pop() })
+      Blank()
+      Row({ space: 5 }) {
+        Image($r('app.media.ic_lock')).width(15).height(15).colorFilter(Theme.tint(Theme.accent))
+        Text(this.vm.keep ? '本机保存' : '仅本次').fontSize(13).fontColor(Theme.accent)
+        Image($r('app.media.ic_right')).width(12).height(12)
+      }.height(34).padding({ left: 12, right: 9 }).backgroundColor(this.vm.keep ? Theme.sand : Theme.white)
+      .borderRadius(20).enabled(this.vm.storageReady && !this.vm.saving && !this.vm.waiting)
+      .accessibilityGroup(true).accessibilityDescription('更改聊天保存方式').onClick(() => this.confirmHistory())
+      IconButton({ icon: $r('app.media.ic_trash'), label: '清空树洞',
+        action: () => {
+          if (!this.vm.saving) this.confirmClear();
+        } })
+    }.width('100%').padding({ left: 5, right: 8, top: 8, bottom: 8 })
+  }
+
+  @Builder
+  suggestion(art: Resource, text: string) {
+    Row({ space: 12 }) {
+      Image(art).width(25).height(25)
+      Text(text).layoutWeight(1).fontSize(15).fontColor(Theme.ink)
+      Image($r('app.media.ic_right')).width(14).height(14).colorFilter(Theme.tint(Theme.soft))
+    }.width('100%').padding({ top: 14, bottom: 14, left: 16, right: 16 })
+    .borderRadius(18).backgroundColor(Theme.white).accessibilityGroup(true)
+    .onClick(() => this.vm.draft = text)
+  }
+
+  @Builder
+  welcome() {
+    Column({ space: 11 }) {
+      Image($r('app.media.sky_sun')).width('100%').height(202).objectFit(ImageFit.Cover).borderRadius(23)
+      Text('到湖边坐一会儿吧').fontSize(23).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
+        .margin({ top: 12 })
+      Text('我是晴空，陪你聊天的 AI。可以从一件小事说起，也可以一起找点写日记的灵感。')
+        .lineHeight(24).fontSize(15).fontColor(Theme.soft).margin({ bottom: 12 })
+      if (!this.vm.draft) {
+        this.suggestion($r('app.media.weather_sun'), '想和你分享今天的一件小事')
+        this.suggestion($r('app.media.weather_rain'), '我想说说话，请先听我讲')
+        this.suggestion($r('app.media.weather_part'), '今天的日记，可以从哪里写起？')
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  bubble(text: string, mine: boolean) {
+    Row() {
+      if (!mine) {
+        Image($r('app.media.weather_part')).width(29).height(29).margin({ right: 8, top: 6 })
+      }
+      Text(text).constraintSize({ maxWidth: '82%' }).fontSize(16).lineHeight(25)
+        .copyOption(CopyOptions.InApp).fontColor(mine ? Theme.white : Theme.ink)
+        .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+        .backgroundColor(mine ? Theme.accent : Theme.white)
+        .borderRadius({ topLeft: mine ? 19 : 4, topRight: mine ? 4 : 19, bottomLeft: 19, bottomRight: 19 })
+    }.width('100%').alignItems(VerticalAlign.Top).justifyContent(mine ? FlexAlign.End : FlexAlign.Start)
+  }
+
+  @Builder
+  pendingMessage() {
+    this.bubble(this.vm.pending, true)
+    if (this.vm.waiting) {
+      Row({ space: 8 }) {
+        LoadingProgress().width(19).height(19).color(Theme.accent)
+        Text('晴空正在回复…').fontColor(Theme.soft).fontSize(14)
+      }.width('100%')
+    } else if (this.vm.failure) {
+      Column({ space: 12 }) {
+        Text(this.vm.failure).fontSize(14).lineHeight(22).fontColor(Theme.red)
+        Row({ space: 10 }) {
+          Button('修改').fontSize(14).backgroundColor(Theme.mint).fontColor(Theme.accent)
+            .onClick(() => this.vm.stop())
+          Button('重试').fontSize(14).backgroundColor(Theme.accent).onClick(() => this.vm.retry())
+        }
+      }.padding(16).alignItems(HorizontalAlign.Start).width('100%').backgroundColor(Theme.white)
+      .borderRadius(18)
+    }
+  }
+
+  @Builder
+  composer() {
+    Column({ space: 8 }) {
+      Text('仅发送聊天给相连电脑上的 AI，不读取日记。').fontSize(12).fontColor(Theme.soft)
+      Row({ space: 10 }) {
+        TextArea({ text: this.vm.draft, placeholder: this.vm.failure ? '请修改或重试' : (this.vm.pending ? '等待回复…' : '想说点什么？') })
+          .id('treeInput').maxLength(MAX_INPUT).fontSize(16).fontColor(Theme.ink).lineHeight(23)
+          .layoutWeight(1).constraintSize({ minHeight: 46, maxHeight: 108 }).backgroundColor(Theme.white)
+          .padding({ left: 16, right: 14, top: 11, bottom: 11 }).borderRadius(22)
+          .caretColor(Theme.accent).enabled(!this.vm.pending && !this.vm.saving)
+          .onChange((value: string) => this.vm.draft = value)
+        if (this.vm.waiting) {
+          Button('停止').fontSize(15).height(44).fontColor(Theme.accent).backgroundColor(Theme.sand)
+            .onClick(() => this.vm.stop())
+        } else {
+          Button('发送').id('treeSend').fontSize(15).height(44).backgroundColor(Theme.accent)
+            .enabled(!this.vm.saving && !this.vm.pending && this.vm.draft.trim().length > 0)
+            .onClick(() => {
+              this.getUIContext().getFocusController().clearFocus();
+              this.vm.send();
+            })
+        }
+      }.width('100%').alignItems(VerticalAlign.Bottom)
+      if (this.vm.draft.length >= 500) {
+        Text(this.vm.draft.length + ' / ' + MAX_INPUT).fontColor(Theme.soft).fontSize(12)
+      }
+    }.width('100%').padding({ left: 16, right: 16, top: 10, bottom: 12 })
+  }
+
+  build() {
+    NavDestination() {
+      Column() {
+        this.header()
+        if (this.vm.warning) {
+          Text(this.vm.warning).fontColor(Theme.red).fontSize(13).margin({ left: 18, right: 18 })
+        }
+        Scroll(this.scroller) {
+          Column({ space: 15 }) {
+            if (this.vm.turns.length === 0 && !this.vm.pending) {
+              this.welcome()
+            }
+            ForEach(this.vm.turns, (turn: ChatTurn) => {
+              Column({ space: 14 }) {
+                Text(dayKey(new Date(turn.time)).slice(5) + '   ' + clockText(turn.time))
+                  .fontColor(Theme.faint).fontSize(12)
+                this.bubble(turn.question, true)
+                this.bubble(turn.answer, false)
+              }.width('100%')
+            }, (turn: ChatTurn) => turn.time.toString())
+            if (this.vm.pending) {
+              this.pendingMessage()
+            }
+          }.width('100%').padding({ left: 18, right: 18, top: 8, bottom: 12 })
+          .onSizeChange(() => {
+            if (this.vm.pending || this.vm.turns.length) this.scroller.scrollEdge(Edge.Bottom);
+          })
+        }.layoutWeight(1).width('100%').scrollBar(BarState.Off).align(Alignment.Top)
+        .onSizeChange(() => {
+          if (this.vm.pending || this.vm.turns.length) this.scroller.scrollEdge(Edge.Bottom);
+        })
+        this.composer()
+      }.width('100%').height('100%').linearGradient({ angle: 180,
+        colors: [['#E0EEF1', 0], ['#F6F8F7', 0.55], ['#E7F0F0', 1]] })
+    }.hideTitleBar(true).onWillDisappear(() => {
+      this.vm.stop();
+      this.getUIContext().setKeyboardAvoidMode(this.previousAvoidMode);
+    })
+  }
+}

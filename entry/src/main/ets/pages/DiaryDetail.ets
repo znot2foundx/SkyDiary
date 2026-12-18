@@ -42,6 +42,8 @@ export struct DiaryDetail {
           TopBar({ title: '日记详情', back: () => this.stack.pop() })
           Blank()
           if (this.entry.id > 0) {
+            IconButton({ icon: $r('app.media.ic_tree'), label: '树洞', tint: Theme.accent,
+              action: () => this.stack.pushPathByName('tree', 0) })
             IconButton({ icon: $r('app.media.ic_write'), label: '编辑', tint: Theme.accent,
               action: () => this.stack.pushPathByName('edit', new EditorArgs(this.diaryId)) })
             IconButton({ icon: $r('app.media.ic_trash'), label: '删除', tint: Theme.red,

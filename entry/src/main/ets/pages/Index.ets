@@ -1,6 +1,7 @@
 import { Theme } from '../constants/Theme';
 import { DiaryViewModel } from '../viewmodel/DiaryViewModel';
 import { WeatherViewModel } from '../viewmodel/WeatherViewModel';
+import { ChatViewModel } from '../viewmodel/ChatViewModel';
 import { EditorArgs } from '../model/Diary';
 import { dayKey } from '../utils/Calendar';
 import { HomePage } from './HomePage';
@@ -9,6 +10,7 @@ import { DiaryEditor } from './DiaryEditor';
 import { DiaryDetail } from './DiaryDetail';
 import { CityPage } from './CityPage';
 import { ForecastPage } from './ForecastPage';
+import { TreeHolePage } from './TreeHolePage';
 import { ReviewPage } from './ReviewPage';
 import { MyPage } from './MyPage';
 import { CalendarDrawer } from '../components/CalendarDrawer';
@@ -24,6 +26,7 @@ struct Index {
   @Local today: string = dayKey();
   @Local vm: DiaryViewModel = new DiaryViewModel();
   @Local weather: WeatherViewModel = new WeatherViewModel();
+  @Local chat: ChatViewModel = new ChatViewModel();
   private stack: NavPathStack = new NavPathStack();
   private clockId: number = -1;
 
@@ -32,6 +35,7 @@ struct Index {
     if (context) {
       this.vm.load(context);
       this.weather.init(context);
+      this.chat.init(context);
     }
   }
 
@@ -62,6 +66,7 @@ struct Index {
 
   aboutToDisappear(): void {
     this.stopClock();
+    this.chat.stop();
   }
 
   @Monitor('tab', 'rootVisible', 'weather.report', 'vm.loading', 'vm.failed')
@@ -107,6 +112,8 @@ struct Index {
       CityPage({ vm: this.weather, stack: this.stack })
     } else if (name === 'forecast') {
       ForecastPage({ vm: this.weather, stack: this.stack })
+    } else if (name === 'tree') {
+      TreeHolePage({ vm: this.chat, stack: this.stack })
     }
   }
 
@@ -130,10 +137,13 @@ struct Index {
     Row() {
       this.tabItem(0, '今日', $r('app.media.ic_home'))
       this.tabItem(1, '日记', $r('app.media.ic_book'))
-      Button({ type: ButtonType.Circle }) {
-        Image($r('app.media.ic_write')).width(24).height(24).colorFilter(Theme.tint(Theme.white))
-      }.height(46).width(46).backgroundColor(Theme.accent)
-      .accessibilityText('写日记').onClick(() => this.write())
+      Column({ space: 2 }) {
+        Row() {
+          Image($r('app.media.ic_tree')).width(25).height(25).colorFilter(Theme.tint(Theme.white))
+        }.width(49).height(31).justifyContent(FlexAlign.Center).backgroundColor(Theme.accent).borderRadius(18)
+        Text('树洞').fontSize(12).fontWeight(FontWeight.Medium).fontColor(Theme.accent)
+      }.height(54).layoutWeight(1).justifyContent(FlexAlign.Center)
+      .accessibilityGroup(true).accessibilityText('树洞').onClick(() => this.stack.pushPathByName('tree', 0))
       this.tabItem(2, '足迹', $r('app.media.ic_chart'))
       this.tabItem(3, '我的', $r('app.media.ic_person'))
     }.width('100%').padding({ top: 5, bottom: 4, left: 8, right: 8 }).backgroundColor('#F9FAFCFC')

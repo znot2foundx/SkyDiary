@@ -14,6 +14,8 @@ try {
     $env:Path = "$DevEcoHome\tools\node;$DevEcoHome\tools\ohpm\bin;$DevEcoHome\tools\hvigor\bin;$env:JAVA_HOME\bin;$oldPath"
     & "$DevEcoHome\tools\ohpm\bin\ohpm.bat" install
     if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed.' }
+    & "$DevEcoHome\tools\node\node.exe" --test server/chat.test.mjs
+    if ($LASTEXITCODE -ne 0) { throw 'Chat relay tests failed.' }
     foreach ($task in 'test','assembleHap') {
         & "$DevEcoHome\tools\hvigor\bin\hvigorw.bat" --mode module -p module=entry@default -p product=default -p buildMode=debug $task --no-daemon
         if ($LASTEXITCODE -ne 0) { throw "Hvigor task failed: $task" }

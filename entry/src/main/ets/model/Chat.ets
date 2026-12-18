@@ -1,0 +1,65 @@
+export const MAX_INPUT: number = 600;
+export const MAX_TURNS: number = 40;
+
+export class ChatTurn {
+  question: string;
+  answer: string;
+  time: number;
+
+  constructor(question: string, answer: string, time: number) {
+    this.question = question;
+    this.answer = answer;
+    this.time = time;
+  }
+}
+
+interface ChatMessage {
+  role: string;
+  content: string;
+}
+
+interface ChatRequest {
+  scene: string;
+  messages: ChatMessage[];
+}
+
+interface ChatResponse {
+  reply: string;
+}
+
+// 与日记数据结构彻底分开。仅发送连续、已完成的轮次，不传时间和本地标识。
+export function chatPayload(turns: ChatTurn[], raw: string): string {
+  const text = raw.trim();
+  if (!text || text.length > MAX_INPUT) throw new Error('请输入 1 至 600 个字');
+  const messages: ChatMessage[] = [{ role: 'user', content: text }];
+  let total = text.length;
+  for (let i = turns.length - 1; i >= Math.max(0, turns.length - 6); i--) {
+    const turn = turns[i];
+    total += turn.question.length + turn.answer.length;
+    if (total > 2500) break;
+    messages.unshift({ role: 'user', content: turn.question }, { role: 'assistant', content: turn.answer });
+  }
+  const request: ChatRequest = { scene: 'free_chat', messages: messages };
+  return JSON.stringify(request);
+}
+
+export function readReply(raw: string): string {
+  const data = JSON.parse(raw) as ChatResponse;
+  if (!data || typeof data.reply !== 'string' || data.reply.length > 1600 || !data.reply.trim()) {
+    throw new Error('回复内容无效');
+  }
+  return data.reply.trim();
+}
+
+export function chatFailure(status: number): string {
+  switch (status) {
+    case 429: return '上一条回复还在处理，请稍后重试。';
+    case 408:
+    case 504: return '等待回复超时，请稍后重试。';
+    case 502: return '返回的内容不完整，可以再试一次。';
+    case 503: return '模型未就绪，请在电脑上检查 Ollama 和本地模型。';
+    case 400:
+    case 413: return '内容太长或格式有误，请修改后发送。';
+    default: return '没有连上树洞。请在电脑上运行 tools/start-chat.ps1 后重试。';
+  }
+}
