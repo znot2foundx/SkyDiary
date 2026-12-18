@@ -18,11 +18,11 @@ export struct MyPage {
           }.alignItems(HorizontalAlign.Start)
         }.padding({ top: 14, bottom: 14 })
         Row({ space: 12 }) {
-          Image($r('app.media.ic_place')).width(22).height(22).fillColor(Theme.accent)
+          Image($r('app.media.ic_place')).width(22).height(22).colorFilter(Theme.tint(Theme.accent))
           Text('天气城市').fontSize(16).fontColor(Theme.ink)
           Blank()
           Text(this.weather.city.name).fontSize(15).fontColor(Theme.soft)
-          Image($r('app.media.ic_right')).height(17).width(17).fillColor(Theme.soft)
+          Image($r('app.media.ic_right')).height(17).width(17).colorFilter(Theme.tint(Theme.soft))
         }.width('100%').padding(18).borderRadius(18).backgroundColor(Theme.white)
         .onClick(() => this.cities())
         if (this.weather.storageError) {
@@ -30,7 +30,7 @@ export struct MyPage {
         }
         Column({ space: 14 }) {
           Row({ space: 10 }) {
-            Image($r('app.media.ic_lock')).width(20).height(20).fillColor(Theme.accent)
+            Image($r('app.media.ic_lock')).width(20).height(20).colorFilter(Theme.tint(Theme.accent))
             Text('数据与隐私').fontSize(17).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
           }
           Text('日记保存在这台设备的加密数据库中。清除应用数据或卸载应用会删除本地日记。')

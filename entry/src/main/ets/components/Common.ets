@@ -16,7 +16,7 @@ export struct IconButton {
 
   build() {
     Button({ type: ButtonType.Circle }) {
-      Image(this.icon).width(22).height(22).fillColor(this.tint)
+      Image(this.icon).width(22).height(22).colorFilter(Theme.tint(this.tint))
     }.width(44).height(44).backgroundColor(Color.Transparent)
     .accessibilityText(this.label).onClick(() => this.action())
   }
@@ -90,7 +90,7 @@ export struct EmptyJournal {
   build() {
     Column({ space: 10 }) {
       Image(this.filtered ? $r('app.media.ic_search') : $r('app.media.ic_book'))
-        .width(32).height(32).fillColor(Theme.accent)
+        .width(32).height(32).colorFilter(Theme.tint(Theme.accent))
       Text(this.filtered ? '没有找到匹配的日记' : '这里还没有日记')
         .fontSize(16).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
       Button(this.filtered ? '清除筛选' : '写下第一篇').fontSize(14)

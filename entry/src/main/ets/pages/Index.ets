@@ -51,7 +51,7 @@ struct Index {
   @Builder
   tabItem(index: number, label: string, icon: Resource) {
     Column({ space: 4 }) {
-      Image(icon).height(23).width(23).fillColor(this.tab === index ? Theme.accent : Theme.faint)
+      Image(icon).height(23).width(23).colorFilter(Theme.tint(this.tab === index ? Theme.accent : Theme.faint))
       Text(label).fontSize(12).fontWeight(this.tab === index ? FontWeight.Medium : FontWeight.Regular)
         .fontColor(this.tab === index ? Theme.accent : Theme.faint)
     }.height(60).layoutWeight(1).justifyContent(FlexAlign.Center)
@@ -69,7 +69,7 @@ struct Index {
       this.tabItem(0, '今日', $r('app.media.ic_home'))
       this.tabItem(1, '日记', $r('app.media.ic_book'))
       Button({ type: ButtonType.Circle }) {
-        Image($r('app.media.ic_write')).width(24).height(24).fillColor(Theme.white)
+        Image($r('app.media.ic_write')).width(24).height(24).colorFilter(Theme.tint(Theme.white))
       }.height(50).width(50).backgroundColor(Theme.accent)
       .accessibilityText('写日记').onClick(() => this.write())
       this.tabItem(2, '心晴', $r('app.media.ic_chart'))

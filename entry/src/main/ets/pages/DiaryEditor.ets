@@ -101,14 +101,14 @@ export struct DiaryEditor {
         Scroll() {
           Column({ space: 16 }) {
             Row({ space: 7 }) {
-              Image($r('app.media.ic_calendar')).width(18).height(18).fillColor(Theme.accent)
+              Image($r('app.media.ic_calendar')).width(18).height(18).colorFilter(Theme.tint(Theme.accent))
               Text(this.date.slice(0, 4) + '年' + prettyDay(this.date)).fontSize(14).fontColor(Theme.accent)
-              Image($r('app.media.ic_right')).width(14).height(14).fillColor(Theme.accent)
+              Image($r('app.media.ic_right')).width(14).height(14).colorFilter(Theme.tint(Theme.accent))
             }.height(40).onClick(() => this.switchDate())
             MoodPicker({ selected: this.mood, choose: (i: number) => this.mood = i })
             if (this.initial.weather && this.date === this.initial.date) {
               Row({ space: 7 }) {
-                Image($r('app.media.ic_cloud')).width(18).height(18).fillColor(Theme.soft)
+                Image($r('app.media.ic_cloud')).width(18).height(18).colorFilter(Theme.tint(Theme.soft))
                 Text(this.initial.weather).fontSize(14).fontColor(Theme.soft)
               }
             }
@@ -121,7 +121,7 @@ export struct DiaryEditor {
               TextArea({ text: this.content, placeholder: '今天，有什么想记住的瞬间？' })
                 .id('diaryBody').fontSize(17).lineHeight(30).fontColor(Theme.ink).caretColor(Theme.accent)
                 .backgroundColor(Color.Transparent).maxLength(10000).constraintSize({ minHeight: 280 })
-                .padding({ top: 16, bottom: 16 }).onChange((value: string) => this.content = value)
+                .padding({ top: 16, bottom: 16, left: 0, right: 0 }).onChange((value: string) => this.content = value)
               Text(this.content.length + ' / 10000').width('100%').textAlign(TextAlign.End)
                 .fontSize(12).fontColor(Theme.faint)
             }.padding({ left: 18, right: 18, bottom: 15 }).backgroundColor(Theme.white)

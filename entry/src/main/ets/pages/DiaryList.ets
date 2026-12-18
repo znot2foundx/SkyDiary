@@ -26,16 +26,14 @@ export struct DiaryList {
       Search({ value: this.keyword, placeholder: '搜索标题、正文、天气或日期' })
         .height(46).backgroundColor(Theme.white).fontColor(Theme.ink)
         .onChange((s: string) => this.keyword = s)
-      Scroll() {
-        Row({ space: 8 }) {
-          ForEach(['全部', ...MOODS], (value: string, i: number) => {
-            Button(value).height(36).fontSize(14).padding({ left: 15, right: 15 })
-              .fontColor(this.filter === i - 1 ? Theme.white : Theme.soft)
-              .backgroundColor(this.filter === i - 1 ? Theme.accent : Theme.white)
-              .onClick(() => this.filter = i - 1)
-          })
-        }
-      }.width('100%').align(Alignment.Start).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
+      Row({ space: 6 }) {
+        ForEach(['全部', ...MOODS], (value: string, i: number) => {
+          Button(value).height(37).fontSize(14).padding(0).layoutWeight(1)
+            .fontColor(this.filter === i - 1 ? Theme.white : Theme.soft)
+            .backgroundColor(this.filter === i - 1 ? Theme.accent : Theme.white)
+            .onClick(() => this.filter = i - 1)
+        })
+      }.width('100%')
       if (this.results.length > 0) {
         List({ space: 12 }) {
           ForEach(this.results, (entry: Diary, index: number) => {

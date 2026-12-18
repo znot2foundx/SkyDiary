@@ -1,4 +1,15 @@
 export class Theme {
+  // 只对非透明像素着色，保留线性 SVG 图标的空心区域。
+  static tint(hex: string): ColorFilter {
+    const value = Number.parseInt(hex.slice(1), 16);
+    return new ColorFilter([
+      0, 0, 0, ((value >> 16) & 255) / 255, 0,
+      0, 0, 0, ((value >> 8) & 255) / 255, 0,
+      0, 0, 0, (value & 255) / 255, 0,
+      0, 0, 0, 1, 0
+    ]);
+  }
+
   static readonly paper: string = '#F4F7F8';
   static readonly white: string = '#FFFFFF';
   static readonly ink: string = '#203944';

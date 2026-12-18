@@ -24,6 +24,7 @@ export struct HomePage {
   private scene(): Resource {
     switch (this.weather.report?.scene) {
       case 'night': return $r('app.media.sky_night');
+      case 'nightRain': return $r('app.media.sky_night_rain');
       case 'rain': return $r('app.media.sky_rain');
       case 'cloud': return $r('app.media.sky_cloud');
       default: return $r('app.media.sky_sun');
@@ -46,9 +47,9 @@ export struct HomePage {
       Image(this.scene()).objectFit(ImageFit.Cover).width('100%').height('100%')
       Column() {
         Row({ space: 4 }) {
-          Image($r('app.media.ic_place')).width(17).height(17).fillColor(Theme.white)
+          Image($r('app.media.ic_place')).width(17).height(17).colorFilter(Theme.tint(Theme.white))
           Text(this.weather.city.name).fontColor(Theme.white).fontSize(16).fontWeight(FontWeight.Medium)
-          Image($r('app.media.ic_right')).width(13).height(13).fillColor(Theme.white)
+          Image($r('app.media.ic_right')).width(13).height(13).colorFilter(Theme.tint(Theme.white))
         }.height(38).onClick(() => this.cities()).accessibilityGroup(true).accessibilityText('切换城市')
         Blank()
         if (this.weather.report) {
@@ -73,7 +74,7 @@ export struct HomePage {
             if (this.weather.loading) {
               LoadingProgress().width(15).height(15).color(Theme.white)
             } else {
-              Image($r('app.media.ic_sync')).width(15).height(15).fillColor(Theme.white)
+              Image($r('app.media.ic_sync')).width(15).height(15).colorFilter(Theme.tint(Theme.white))
             }
             Text(this.updateLabel()).fontSize(12).fontColor(Theme.white)
           }.height(40).enabled(!this.weather.loading).onClick(() => this.weather.refresh())
@@ -87,7 +88,7 @@ export struct HomePage {
 
   build() {
     Scroll() {
-      Column({ space: 16 }) {
+      Column({ space: 13 }) {
         Row({ space: 10 }) {
           Image($r('app.media.app_icon')).width(36).height(36).borderRadius(12)
           Text('晴空日记').fontSize(24).fontWeight(FontWeight.Bold).fontColor(Theme.ink)
@@ -105,14 +106,14 @@ export struct HomePage {
           Divider().color(Theme.line)
           Text(THOUGHTS[Number(this.today.slice(8)) % THOUGHTS.length])
             .fontSize(14).lineHeight(22).fontColor(Theme.soft).margin({ top: 3 })
-        }.alignItems(HorizontalAlign.Start).width('100%').padding(17)
+        }.alignItems(HorizontalAlign.Start).width('100%').padding(15)
         .backgroundColor(Theme.white).borderRadius(Theme.corner)
         Row() {
           Text('最近日记').fontWeight(FontWeight.Bold).fontSize(19).fontColor(Theme.ink)
           Blank()
           Row({ space: 4 }) {
             Text('全部').fontColor(Theme.accent).fontSize(14)
-            Image($r('app.media.ic_right')).width(15).height(15).fillColor(Theme.accent)
+            Image($r('app.media.ic_right')).width(15).height(15).colorFilter(Theme.tint(Theme.accent))
           }.height(36).onClick(() => this.seeAll())
         }.width('100%')
         if (this.entries.length === 0) {
