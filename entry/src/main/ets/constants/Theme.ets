@@ -10,14 +10,15 @@ export class Theme {
     ]);
   }
 
-  static readonly paper: string = '#F4F7F8';
+  static readonly paper: string = '#F6F8F7';
   static readonly white: string = '#FFFFFF';
-  static readonly ink: string = '#203944';
-  static readonly soft: string = '#607784';
-  static readonly faint: string = '#718693';
-  static readonly accent: string = '#177568';
-  static readonly mint: string = '#E2F3EB';
-  static readonly line: string = '#E7EEF0';
+  static readonly ink: string = '#203A49';
+  static readonly soft: string = '#516D7B';
+  static readonly faint: string = '#647B86';
+  static readonly accent: string = '#395F6B';
+  static readonly mint: string = '#DFEDF1';
+  static readonly line: string = '#DFE8EA';
+  static readonly sand: string = '#F8EAC4';
   static readonly red: string = '#B34F4A';
   static readonly edge: number = 20;
   static readonly corner: number = 22;

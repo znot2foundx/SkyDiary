@@ -1,6 +1,7 @@
-import { Diary, MOODS, EditorArgs } from '../model/Diary';
+import { Diary, EditorArgs } from '../model/Diary';
+import { weatherKind } from '../model/Sky';
 import { DiaryViewModel } from '../viewmodel/DiaryViewModel';
-import { FACES, IconButton, TopBar } from '../components/Common';
+import { skyIcon, IconButton, TopBar } from '../components/Common';
 import { clockText, prettyDay } from '../utils/Calendar';
 import { Theme } from '../constants/Theme';
 import { notice } from '../utils/Notice';
@@ -51,13 +52,16 @@ export struct DiaryDetail {
           Scroll() {
             Column({ space: 20 }) {
               Row({ space: 14 }) {
-                Image(FACES[this.entry.mood]).width(48).height(48)
+                Image(skyIcon(weatherKind(this.entry.weather))).width(46).height(46)
                 Column({ space: 6 }) {
                   Text(this.entry.date.slice(0, 4) + '年' + prettyDay(this.entry.date))
                     .fontSize(16).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
-                  Text(MOODS[this.entry.mood] + (this.entry.weather ? '   ·   ' + this.entry.weather : ''))
+                  Text(this.entry.weather || '未记录天气')
                     .fontSize(14).fontColor(Theme.soft)
                 }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+                if (this.entry.pinned) {
+                  Image($r('app.media.ic_ribbon')).width(25).height(36).accessibilityText('置顶')
+                }
               }.width('100%')
               Divider().color(Theme.line)
               if (this.entry.title) {
@@ -66,6 +70,9 @@ export struct DiaryDetail {
               }
               Text(this.entry.content).fontSize(17).lineHeight(31).fontColor(Theme.ink)
                 .copyOption(CopyOptions.InApp)
+              if (this.entry.tags.length > 0) {
+                Text('#' + this.entry.tags.join('    #')).fontSize(15).lineHeight(24).fontColor(Theme.accent)
+              }
               Text('记录于 ' + clockText(this.entry.createdAt) +
                 (this.entry.updatedAt > this.entry.createdAt ? '   ·   已编辑' : ''))
                 .fontSize(13).fontColor(Theme.faint)

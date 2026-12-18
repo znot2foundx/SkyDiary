@@ -97,7 +97,9 @@ export function parseWeather(payload: string, city: string): Weather {
   report.high = Math.round(daily.temperature_2m_max[0]);
   report.humidity = Math.round(now.relative_humidity_2m);
   report.time = now.time.slice(0, 16);
-  if (now.is_day === 0 && now.weather_code >= 51) {
+  if (report.description.includes('雪')) {
+    report.scene = 'snow';
+  } else if (now.is_day === 0 && now.weather_code >= 51) {
     report.scene = 'nightRain';
   } else if (now.is_day === 0) {
     report.scene = 'night';

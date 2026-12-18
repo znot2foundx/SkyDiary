@@ -1,4 +1,5 @@
-import { Diary, matchesDiary, MOODS } from '../model/Diary';
+import { Diary, matchesDiary } from '../model/Diary';
+import { SKIES } from '../model/Sky';
 import { DiaryViewModel } from '../viewmodel/DiaryViewModel';
 import { EntryCard, EmptyJournal } from '../components/Common';
 import { Theme } from '../constants/Theme';
@@ -9,7 +10,7 @@ export struct DiaryList {
   @Event open: (id: number) => void = () => {};
   @Event create: () => void = () => {};
   @Local keyword: string = '';
-  @Local filter: number = -1;
+  @Local filter: string = '';
 
   @Computed
   get results(): Diary[] {
@@ -23,15 +24,15 @@ export struct DiaryList {
         Blank()
         Text('共 ' + this.results.length + ' 篇').fontSize(14).fontColor(Theme.soft)
       }.width('100%')
-      Search({ value: this.keyword, placeholder: '搜索标题、正文、天气或日期' })
+      Search({ value: this.keyword, placeholder: '搜索文字、标签、天气或日期' })
         .height(46).backgroundColor(Theme.white).fontColor(Theme.ink)
         .onChange((s: string) => this.keyword = s)
-      Row({ space: 6 }) {
-        ForEach(['全部', ...MOODS], (value: string, i: number) => {
-          Button(value).height(37).fontSize(14).padding(0).layoutWeight(1)
-            .fontColor(this.filter === i - 1 ? Theme.white : Theme.soft)
-            .backgroundColor(this.filter === i - 1 ? Theme.accent : Theme.white)
-            .onClick(() => this.filter = i - 1)
+      Row({ space: 3 }) {
+        ForEach(['', ...SKIES], (value: string) => {
+          Button(value || '全部').height(36).fontSize(12).padding(0).layoutWeight(1)
+            .fontColor(this.filter === value ? Theme.white : Theme.soft)
+            .backgroundColor(this.filter === value ? Theme.accent : Theme.white)
+            .onClick(() => this.filter = value)
         })
       }.width('100%')
       if (this.results.length > 0) {
@@ -52,7 +53,7 @@ export struct DiaryList {
         EmptyJournal({ filtered: this.vm.entries.length > 0, action: () => {
           if (this.vm.entries.length > 0) {
             this.keyword = '';
-            this.filter = -1;
+            this.filter = '';
           } else {
             this.create();
           }

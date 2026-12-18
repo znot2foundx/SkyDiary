@@ -1,11 +1,13 @@
-import { Diary, MOODS } from '../model/Diary';
-import { FACES } from '../components/Common';
+import { Diary } from '../model/Diary';
+import { SKIES, weatherKind, UNKNOWN_SKY } from '../model/Sky';
+import { skyIcon } from '../components/Common';
 import { Theme } from '../constants/Theme';
 import { countDays } from '../utils/Calendar';
 
 @ComponentV2
 export struct ReviewPage {
   @Require @Param entries: Diary[];
+  private labels: string[] = [...SKIES, UNKNOWN_SKY];
 
   @Computed
   get days(): number {
@@ -14,8 +16,8 @@ export struct ReviewPage {
 
   @Computed
   get counts(): number[] {
-    const totals: number[] = [0, 0, 0, 0, 0];
-    this.entries.forEach((entry: Diary) => totals[entry.mood]++);
+    const totals: number[] = this.labels.map(() => 0);
+    this.entries.forEach((entry: Diary) => totals[this.labels.indexOf(weatherKind(entry.weather))]++);
     return totals;
   }
 
@@ -30,18 +32,18 @@ export struct ReviewPage {
   build() {
     Scroll() {
       Column({ space: 18 }) {
-        Text('心晴').fontSize(26).fontWeight(FontWeight.Bold).fontColor(Theme.ink)
+        Text('足迹').fontSize(26).fontWeight(FontWeight.Bold).fontColor(Theme.ink)
         Row() {
           this.numberBlock(this.days, '记录天数')
           Divider().vertical(true).height(46).color('#C4DDD5')
           this.numberBlock(this.entries.length, '日记篇数')
         }.width('100%').backgroundColor(Theme.mint).padding(24).borderRadius(Theme.corner)
         Column({ space: 23 }) {
-          Text('心情分布').fontSize(18).fontWeight(FontWeight.Bold).fontColor(Theme.ink)
-          ForEach(MOODS, (mood: string, index: number) => {
+          Text('日记里的天气').fontSize(18).fontWeight(FontWeight.Bold).fontColor(Theme.ink)
+          ForEach(this.labels, (kind: string, index: number) => {
             Row({ space: 12 }) {
-              Image(FACES[index]).width(31).height(31)
-              Text(mood).fontSize(15).fontColor(Theme.ink)
+              Image(skyIcon(kind)).width(31).height(31)
+              Text(kind).fontSize(14).width(44).fontColor(Theme.ink)
               Progress({ value: this.counts[index], total: Math.max(1, this.entries.length),
                 type: ProgressType.Linear }).color(Theme.accent)
                 .backgroundColor(Theme.line).style({ strokeWidth: 9 }).layoutWeight(1)
@@ -49,7 +51,7 @@ export struct ReviewPage {
             }.width('100%')
           })
           Text(this.entries.length > 0 ? '按全部日记统计，同一天写多篇只计为一个记录日。' :
-            '保存第一篇日记后，就能在这里看到心情分布。')
+            '写下第一篇日记，开始收集四季的天气。')
             .fontSize(13).lineHeight(21).fontColor(Theme.soft)
         }.width('100%').padding(20).backgroundColor(Theme.white).borderRadius(Theme.corner)
         .alignItems(HorizontalAlign.Start)

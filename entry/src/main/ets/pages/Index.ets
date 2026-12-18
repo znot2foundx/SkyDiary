@@ -10,11 +10,16 @@ import { DiaryDetail } from './DiaryDetail';
 import { CityPage } from './CityPage';
 import { ReviewPage } from './ReviewPage';
 import { MyPage } from './MyPage';
+import { CalendarDrawer } from '../components/CalendarDrawer';
+import { window } from '@kit.ArkUI';
+import { hilog } from '@kit.PerformanceAnalysisKit';
 
 @Entry
 @ComponentV2
 struct Index {
   @Local tab: number = 0;
+  @Local showCalendar: boolean = false;
+  @Local rootVisible: boolean = true;
   @Local today: string = dayKey();
   @Local vm: DiaryViewModel = new DiaryViewModel();
   @Local weather: WeatherViewModel = new WeatherViewModel();
@@ -31,10 +36,40 @@ struct Index {
   onPageShow(): void {
     this.today = dayKey();
     this.weather.resume();
+    this.updateStatus();
   }
 
-  private write(mood: number = 1): void {
-    this.stack.pushPathByName('edit', new EditorArgs(0, mood, this.weather.snapshot()));
+  @Monitor('tab', 'rootVisible', 'weather.report', 'vm.loading', 'vm.failed')
+  private async updateStatus(): Promise<void> {
+    const context = this.getUIContext().getHostContext();
+    if (!context) return;
+    try {
+      const mainWindow = await window.getLastWindow(context);
+      const dark = this.rootVisible && this.tab === 0 && !this.vm.loading && !this.vm.failed &&
+        this.weather.report?.scene.startsWith('night');
+      await mainWindow.setWindowSystemBarProperties({ statusBarContentColor: dark ? '#FFFFFF' : '#203A49' });
+    } catch {
+      hilog.warn(0x0000, 'SkyDiary', '保留系统状态栏颜色');
+    }
+  }
+
+  onBackPress(): boolean {
+    if (this.showCalendar && this.stack.size() === 0) {
+      this.setCalendar(false);
+      return true;
+    }
+    return false;
+  }
+
+  private setCalendar(visible: boolean): void {
+    this.today = dayKey();
+    this.getUIContext().animateTo({ duration: 280, curve: Curve.EaseOut }, () => {
+      this.showCalendar = visible;
+    });
+  }
+
+  private write(date: string = dayKey()): void {
+    this.stack.pushPathByName('edit', new EditorArgs(0, date, this.weather.snapshot()));
   }
 
   @Builder
@@ -54,7 +89,7 @@ struct Index {
       Image(icon).height(23).width(23).colorFilter(Theme.tint(this.tab === index ? Theme.accent : Theme.faint))
       Text(label).fontSize(12).fontWeight(this.tab === index ? FontWeight.Medium : FontWeight.Regular)
         .fontColor(this.tab === index ? Theme.accent : Theme.faint)
-    }.height(60).layoutWeight(1).justifyContent(FlexAlign.Center)
+    }.height(54).layoutWeight(1).justifyContent(FlexAlign.Center)
     .accessibilityGroup(true).accessibilityText(label)
     .onClick(() => {
       this.today = dayKey();
@@ -70,12 +105,13 @@ struct Index {
       this.tabItem(1, '日记', $r('app.media.ic_book'))
       Button({ type: ButtonType.Circle }) {
         Image($r('app.media.ic_write')).width(24).height(24).colorFilter(Theme.tint(Theme.white))
-      }.height(50).width(50).backgroundColor(Theme.accent)
+      }.height(46).width(46).backgroundColor(Theme.accent)
       .accessibilityText('写日记').onClick(() => this.write())
-      this.tabItem(2, '心晴', $r('app.media.ic_chart'))
+      this.tabItem(2, '足迹', $r('app.media.ic_chart'))
       this.tabItem(3, '我的', $r('app.media.ic_person'))
-    }.width('100%').padding({ top: 4, bottom: 4 }).backgroundColor(Theme.white)
-    .border({ width: { top: 1 }, color: Theme.line })
+    }.width('100%').padding({ top: 5, bottom: 4, left: 8, right: 8 }).backgroundColor('#F9FAFCFC')
+    .borderRadius({ topLeft: 23, topRight: 23 })
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
   }
 
   build() {
@@ -91,25 +127,38 @@ struct Index {
               if (context) this.vm.load(context);
             })
         } else {
-          Stack() {
+          Stack({ alignContent: Alignment.Bottom }) {
             if (this.tab === 0) {
               HomePage({ weather: this.weather, entries: this.vm.entries, today: this.today,
-                write: (mood: number) => this.write(mood),
+                write: () => this.write(), calendar: () => this.setCalendar(true),
                 open: (id: number) => this.stack.pushPathByName('detail', id),
                 cities: () => this.stack.pushPathByName('cities', 0),
                 seeAll: () => this.tab = 1 })
-            } else if (this.tab === 1) {
-              DiaryList({ vm: this.vm, create: () => this.write(),
-                open: (id: number) => this.stack.pushPathByName('detail', id) })
-            } else if (this.tab === 2) {
-              ReviewPage({ entries: this.vm.entries })
             } else {
-              MyPage({ weather: this.weather, cities: () => this.stack.pushPathByName('cities', 0) })
+              Column() {
+                if (this.tab === 1) {
+                  DiaryList({ vm: this.vm, create: () => this.write(),
+                    open: (id: number) => this.stack.pushPathByName('detail', id) })
+                } else if (this.tab === 2) {
+                  ReviewPage({ entries: this.vm.entries })
+                } else {
+                  MyPage({ weather: this.weather, cities: () => this.stack.pushPathByName('cities', 0) })
+                }
+              }.width('100%').height('100%').padding({ bottom: 64 })
             }
-          }.width('100%').layoutWeight(1)
-          this.bottomBar()
+            this.bottomBar()
+            if (this.showCalendar) {
+              Stack({ alignContent: Alignment.Start }) {
+                Row().height('100%').width('100%').backgroundColor('#63253A48')
+                  .onClick(() => this.setCalendar(false)).transition(TransitionEffect.OPACITY)
+                CalendarDrawer({ entries: this.vm.entries, today: this.today, close: () => this.setCalendar(false),
+                  write: (date: string) => this.write(date), open: (id: number) => this.stack.pushPathByName('detail', id) })
+              }.width('100%').height('100%')
+            }
+          }.width('100%').height('100%')
         }
       }.width('100%').height('100%').justifyContent(FlexAlign.Center).backgroundColor(Theme.paper)
     }.hideTitleBar(true).mode(NavigationMode.Stack).navDestination(this.destination)
+    .onNavBarStateChange((visible: boolean) => this.rootVisible = visible)
   }
 }

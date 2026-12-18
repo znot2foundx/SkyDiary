@@ -1,11 +1,33 @@
 import { Theme } from '../constants/Theme';
-import { MOODS, Diary, displayTitle } from '../model/Diary';
+import { Diary, displayTitle } from '../model/Diary';
+import { SKIES, weatherKind } from '../model/Sky';
 import { clockText } from '../utils/Calendar';
 
-export const FACES: Resource[] = [
-  $r('app.media.face_0'), $r('app.media.face_1'), $r('app.media.face_2'),
-  $r('app.media.face_3'), $r('app.media.face_4')
-];
+export function skyIcon(kind: string): Resource {
+  switch (kind) {
+    case '晴': return $r('app.media.weather_sun');
+    case '多云': return $r('app.media.weather_part');
+    case '阴': return $r('app.media.weather_cloud');
+    case '雨': return $r('app.media.weather_rain');
+    case '雪': return $r('app.media.weather_snow');
+    case '雾': return $r('app.media.weather_fog');
+    case '雷雨': return $r('app.media.weather_storm');
+    default: return $r('app.media.weather_plain');
+  }
+}
+
+export function skyTint(kind: string): string {
+  switch (kind) {
+    case '晴': return '#FAEECD';
+    case '多云': return '#E1EFEA';
+    case '阴': return '#E3EAF0';
+    case '雨': return '#D7E9F6';
+    case '雪': return '#E1F1F7';
+    case '雾': return '#E5EDE5';
+    case '雷雨': return '#E5E3F6';
+    default: return '#EEECE4';
+  }
+}
 
 @ComponentV2
 export struct IconButton {
@@ -36,19 +58,20 @@ export struct TopBar {
 }
 
 @ComponentV2
-export struct MoodPicker {
-  @Param selected: number = -1;
-  @Event choose: (mood: number) => void = () => {};
+export struct SkyPicker {
+  @Param selected: string = '';
+  @Event choose: (kind: string) => void = () => {};
 
   build() {
-    Row({ space: 4 }) {
-      ForEach(MOODS, (label: string, index: number) => {
+    Row({ space: 2 }) {
+      ForEach(SKIES, (label: string) => {
         Column({ space: 6 }) {
-          Image(FACES[index]).width(36).height(36)
-          Text(label).fontSize(13).fontColor(index === this.selected ? Theme.accent : Theme.soft)
-        }.layoutWeight(1).padding({ top: 8, bottom: 8 }).borderRadius(16)
-        .backgroundColor(this.selected === index ? Theme.mint : Color.Transparent)
-        .accessibilityText(label).accessibilityGroup(true).onClick(() => this.choose(index))
+          Image(skyIcon(label)).width(28).height(28)
+          Text(label).fontSize(12).fontColor(Theme.ink)
+        }.layoutWeight(1).padding({ top: 9, bottom: 9 }).borderRadius(13)
+        .backgroundColor(this.selected === label ? skyTint(label) : Color.Transparent)
+        .border({ width: 1, color: this.selected === label ? Theme.accent : Color.Transparent })
+        .accessibilityText(label).accessibilityGroup(true).onClick(() => this.choose(label))
       })
     }.width('100%')
   }
@@ -75,8 +98,18 @@ export struct EntryCard {
         }
         Text(clockText(this.entry.createdAt) + (this.entry.weather ? '   ·   ' + this.entry.weather : ''))
           .fontSize(12).fontColor(Theme.faint).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        if (this.entry.tags.length > 0) {
+          Text('#' + this.entry.tags.join('   #')).fontSize(12).fontColor(Theme.accent)
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
       }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-      Image(FACES[this.entry.mood]).width(30).height(30).accessibilityText(MOODS[this.entry.mood])
+      Column({ space: 5 }) {
+        Image(skyIcon(weatherKind(this.entry.weather))).width(30).height(30)
+          .accessibilityText(weatherKind(this.entry.weather))
+        if (this.entry.pinned) {
+          Text('置顶').fontSize(11).fontColor(Theme.soft)
+        }
+      }
     }.width('100%').padding({ left: 12, right: 15, top: 17, bottom: 17 })
     .backgroundColor(Theme.white).borderRadius(18).onClick(() => this.open(this.entry.id))
   }

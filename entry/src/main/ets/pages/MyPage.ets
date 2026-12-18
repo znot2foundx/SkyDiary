@@ -14,7 +14,7 @@ export struct MyPage {
           Image($r('app.media.app_icon')).width(54).height(54).borderRadius(17)
           Column({ space: 4 }) {
             Text('晴空日记').fontSize(20).fontWeight(FontWeight.Bold).fontColor(Theme.ink)
-            Text('记录天气，也记录心情。').fontSize(14).fontColor(Theme.soft)
+            Text('把天气和故事留在同一页。').fontSize(14).fontColor(Theme.soft)
           }.alignItems(HorizontalAlign.Start)
         }.padding({ top: 14, bottom: 14 })
         Row({ space: 12 }) {
