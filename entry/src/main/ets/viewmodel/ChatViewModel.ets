@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { ProviderConfig } from '../model/Provider';
-import { Atmosphere } from '../model/Atmosphere';
+import { Atmosphere, adjustment } from '../model/Atmosphere';
 import { ChatTurn, chatPayload, MAX_INPUT, MAX_TURNS } from '../model/Chat';
 import { ChatRepository } from '../repository/ChatRepository';
 import { ChatService } from '../service/ChatService';
@@ -75,7 +75,7 @@ export class ChatViewModel {
   async send(): Promise<void> {
     if (this.waiting || this.saving || this.pending || !this.draft.trim() || this.draft.length > MAX_INPUT) return;
     this.pending = this.draft.trim();
-    if (/^(请|晴空[，, ]*)?(恢复原样|恢复默认|关掉氛围|关闭特效|不要特效)[。！!吧]*$/.test(this.pending)) {
+    if (/^(请|晴空[，, ]*)?(恢复原样|恢复默认|关掉氛围|关闭特效|不要特效|跟随天气|换回实况)[。！!吧]*$/.test(this.pending)) {
       this.atmosphere.dismiss();
     }
     this.draft = '';
@@ -93,8 +93,11 @@ export class ChatViewModel {
       const result = await this.service.chat(chatPayload(this.turns, text), this.config);
       if (token !== this.generation) return;
       this.turns = this.turns.concat([new ChatTurn(text, result.reply, Date.now())]).slice(-MAX_TURNS);
-      const effect = this.atmosphere.accept(ticket, result.uiEffect, result.ambient);
-      this.paperEffect = !result.ambient && /日记|编辑器|稿纸|纸张/.test(text) ? effect : undefined;
+      const delta = adjustment(text);
+      const continuingPaper = !!this.paperEffect && delta !== 0;
+      const effect = delta ? this.atmosphere.adjust(ticket, delta) :
+        this.atmosphere.accept(ticket, result.uiEffect, result.ambient);
+      this.paperEffect = continuingPaper || (!result.ambient && /日记|编辑器|稿纸|纸张/.test(text)) ? effect : undefined;
       this.pending = '';
       this.waiting = false;
       if (!this.config && this.keep && this.storageReady) await this.persist(true, this.turns);

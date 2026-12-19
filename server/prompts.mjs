@@ -1,4 +1,4 @@
-import { visualRequest } from './atmosphere.mjs';
+import { visualRequest, isAdjustment } from './atmosphere.mjs';
 
 // 文案与接口解耦，便于在同一组样例上比较提示词和模型。
 const voice = [
@@ -9,9 +9,13 @@ const voice = [
 ].join('');
 
 export function conversationPrompt(last) {
-  let direction = '像朋友之间回一条消息。问什么就答什么。对方分享一件小事时，回应其中已有的一个细节即可，不要强行提问或给建议。';
-  if (visualRequest(last)) {
+  let direction = '像朋友之间回一条消息。问什么就答什么。对方分享一件小事时，只回应其中已有的一个细节。优先用陈述句，不强行提问或给建议，不要添加对方没说过的细节。';
+  if (isAdjustment(last)) {
+    direction = '对方想微调刚才的画面，轻声答应这个变化就够了。不要重新挑选场景，不讨论数字、程序或如何操作。';
+  } else if (visualRequest(last)) {
     direction = '这是一句想改变眼前画面的请求。轻声回应对方想看的画面。即使提到日记也不要帮忙起笔。';
+  } else if (/不要换|不用换|不想换|别换|别改|保持原样/.test(last)) {
+    direction = '对方想保留眼前的画面。只需轻松答应，不描述其他场景，不添加任何天气细节。';
   } else if (/先听|听我|别问|不想听建议|不用建议|只想说|不想说/.test(last)) {
     direction = '现在只陪着听，不给建议，不问问题。用短短一句给对方留出说话的空间。';
   } else if (/^(?:晴空[，, ]*)?(?:能不能|可以|请)?陪我(?:待|坐|呆)一会儿?[吗吧呀。！?？]*$/.test(last)) {
@@ -21,7 +25,7 @@ export function conversationPrompt(last) {
   } else if (/怎么办|建议|帮我想|怎么做/.test(last)) {
     direction = '对方在找办法。紧扣实际困扰，给一个今天就能尝试的小办法，留给对方选择。';
   } else if (/没发挥|难过|委屈|失望|搞砸|难受|心烦|焦虑|好累|很累|紧张|失败|很烦|崩溃|遗憾/.test(last)) {
-    direction = '先承认具体的难处，用一句口语回应对方最在意的遗憾。事情已经发生，别指导对方怎么做，不要提问或打气。';
+    direction = '先承认具体的难处，用一句口语回应对方最在意的遗憾。尽量说短句，避免比喻和书面语。事情已经发生，别指导对方怎么做，不要提问或打气。';
   }
   return voice + '通常只回一两句，尽量在 70 字内。先回应眼前这句话，别重复对方的整句话。' +
     direction;
@@ -56,10 +60,11 @@ export function writingMessages(body) {
   if (ask) {
     content += '\n【问题】\n' + body.question.trim();
     if (/灵感|接着写|怎么写|继续写/.test(body.question)) {
-      content += '\n问一个关于写作者当时的感受或观察的问题，比如想记录的声音或眼前的变化。不要问常识、气象或数字。';
+      content += '\n只问一个简短问题，以原文的一个词为线索，帮作者回忆。最多20字。不添加其他物件，不预设答案。';
     }
   } else if (body.scene === 'letter') {
-    content += '\n像朋友一样，只写两三句话。第一句回应原文中的一个具体细节，第二句说说你为什么记住了它。' +
+    content += '\n像朋友一样，只写两句话。第一句记下作者写明的感受，第二句只回应紧接着发生的一件具体小事。' +
+      '不用“说明”“其实”“一定”“像在说”，不要解释事情的原因，不推断作者、其他人或动物的心情。' +
       '所有动作、物品和环境必须在素材中明确出现，不虚构或续写场景，不补充姿势、颜色、声音或心理活动。宁可短一些。避免套话、比喻和猜测。';
   }
   return [{ role: 'system', content: system }, { role: 'user', content }];

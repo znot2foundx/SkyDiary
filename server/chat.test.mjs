@@ -205,7 +205,7 @@ test('explicit choices work with a text-only provider and override guesses', () 
 test('Qwen uses scene enum only on invitation, preserving the ordinary chat and writing formats', () => {
   const messages = buildMessages({ ...body, messages: [{ ...question, content: '想安静一会，换个背景吧' }] });
   const request = qwenRequest(messages, 'free_chat');
-  assert.deepEqual(request.format.properties.scene.enum, ['sunshine', 'light_rain', 'starry_sky', 'reset', 'none']);
+  assert.deepEqual(request.format.properties.scene.enum, ['sunshine', 'light_rain', 'starry_sky', 'snowfall', 'thunderstorm', 'mist', 'reset', 'none']);
   assert.deepEqual(qwenRequest(buildMessages(body), 'free_chat').format.required, ['reply']);
   assert.deepEqual(qwenRequest(messages, 'letter').format.required, ['reply']);
   const result = qwenReply({ response: '{"scene":"light_rain","reply":"一起坐坐吧。"}' }, 'free_chat');
@@ -277,4 +277,35 @@ test('natural requests can adjust strength, duration and tone without interpreti
     { type: 'sunshine', duration: 8, intensity: 0.35 });
   assert.equal(chatEffect('把背景调成深蓝，浓一点').intensity, 0.95);
   assert.equal(chatEffect('让这里静一点', { type: 'starry_sky', code: 'x' }), undefined);
+});
+
+test('snow, thunder and mist need a request, never a forecast or an incidental mention', () => {
+  assert.deepEqual(chatEffect('我想看雪，保持 25 秒'), { type: 'snowfall', duration: 25, intensity: 0.7 });
+  assert.equal(chatEffect('来一场雷雨吧', { type: 'light_rain' }).type, 'thunderstorm');
+  assert.equal(chatEffect('背景换成薄雾').type, 'mist');
+  assert.equal(chatEffect('换回实况').type, 'reset');
+  for (const text of ['今晚下雪了', '我想知道明天有没有雷雨', '不要下雪', '帮我翻译“换成雪天”',
+    '今天天气很好', '心里暖暖的', '给我一个安静的背景', '我想吃雪糕']) {
+    assert.equal(chatEffect(text, { type: 'thunderstorm' }), undefined);
+  }
+});
+
+test('relative changes leave the previous scene on the device', () => {
+  for (const content of ['再淡一点', '可以再浓一点吗？', '把背景调得再柔和一些']) {
+    assert.match(conversationPrompt(content), /微调/);
+    assert.equal(chatEffect(content, { type: 'sunshine' }), undefined);
+    assert.deepEqual(qwenRequest(buildMessages({ ...body, messages: [{ ...question, content }] }),
+      'free_chat').format.required, ['reply']);
+  }
+  assert.doesNotMatch(conversationPrompt('茶再淡一点'), /微调/);
+});
+
+test('a stray countdown cannot contradict the timer or alter a normal sentence', async t => {
+  const call = await run(t, async () => '雪落湖面了，三秒');
+  const ask = async content => (await call({ ...body, messages: [{ role: 'user', content }] })).json();
+  const requested = await ask('想看雪，保持30秒。');
+  assert.equal(requested.reply, '雪落湖面了。');
+  assert.equal(requested.uiEffect.duration, 30);
+  assert.deepEqual(await ask('再淡一点。'), { reply: '雪落湖面了。' });
+  assert.deepEqual(await ask('今天跑了多久？'), { reply: '雪落湖面了，三秒' });
 });

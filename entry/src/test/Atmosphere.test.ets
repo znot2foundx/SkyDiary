@@ -1,12 +1,13 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { Atmosphere, LIGHT_RAIN, STARRY_SKY, SUNSHINE, RESET } from '../main/ets/model/Atmosphere';
+import { Atmosphere, LIGHT_RAIN, STARRY_SKY, SUNSHINE, RESET, MIST, SNOWFALL, THUNDERSTORM,
+  adjustment, sceneForEffect } from '../main/ets/model/Atmosphere';
 import { readChatResponse, ChatTurn } from '../main/ets/model/Chat';
 import { AtmosphereViewModel } from '../main/ets/viewmodel/AtmosphereViewModel';
 
 export default function atmosphereTest() {
   describe('Atmosphere', () => {
-    it('onlyFourTypesWithConservativeDefaults', 0, () => {
-      for (const type of [SUNSHINE, LIGHT_RAIN, STARRY_SKY, RESET]) {
+    it('knownTypesWithConservativeDefaults', 0, () => {
+      for (const type of [SUNSHINE, LIGHT_RAIN, STARRY_SKY, SNOWFALL, THUNDERSTORM, MIST, RESET]) {
         const effect = readChatResponse('{"reply":"好","uiEffect":{"type":"' + type + '"}}').uiEffect;
         expect(effect?.type).assertEqual(type);
         expect(effect?.duration).assertEqual(15);
@@ -74,6 +75,41 @@ export default function atmosphereTest() {
       vm.accept(vm.ticket(), new Atmosphere(STARRY_SKY), true, 120000);
       expect(vm.current?.type).assertEqual(STARRY_SKY);
       vm.reset();
+    });
+    it('relativeStrengthUsesLastSceneAndClamps', 0, () => {
+      const vm = new AtmosphereViewModel();
+      vm.accept(vm.ticket(), new Atmosphere(SNOWFALL, 23));
+      const softer = vm.adjust(vm.ticket(), -1);
+      expect(softer?.type).assertEqual(SNOWFALL);
+      expect(softer?.duration).assertEqual(23);
+      expect(softer?.intensity).assertEqual(0.48);
+      for (let i = 0; i < 6; i++) vm.adjust(vm.ticket(), -1);
+      expect(vm.current?.intensity).assertEqual(0.08);
+      for (let i = 0; i < 6; i++) vm.adjust(vm.ticket(), 1);
+      expect(vm.current?.intensity).assertEqual(1);
+      vm.reset();
+    });
+    it('relativeCommandsMustBeSpecificAndCannotReviveDismissedScenes', 0, () => {
+      expect(adjustment('背景再淡一点')).assertEqual(-1);
+      expect(adjustment('可以再浓一点吗？')).assertEqual(1);
+      for (const t of ['这杯茶再淡一点', '不要再淡一点', '翻译“再浓一点”', '今天下雪了']) {
+        expect(adjustment(t)).assertEqual(0);
+      }
+      const vm = new AtmosphereViewModel();
+      vm.accept(vm.ticket(), new Atmosphere(THUNDERSTORM));
+      const old = vm.ticket();
+      vm.dismiss();
+      expect(vm.adjust(old, -1) === undefined).assertTrue();
+      expect(vm.adjust(vm.ticket(), -1)?.type).assertEqual('live');
+      vm.setAutomatic(false);
+      expect(vm.adjust(vm.ticket(), 1) === undefined).assertTrue();
+    });
+    it('weatherAndDaylightRemainLocal', 0, () => {
+      expect(sceneForEffect(SNOWFALL, 'nightRain')).assertEqual('nightSnow');
+      expect(sceneForEffect(THUNDERSTORM, 'sun')).assertEqual('storm');
+      expect(sceneForEffect(MIST, 'night')).assertEqual('nightFog');
+      expect(sceneForEffect('', 'nightStorm')).assertEqual('nightStorm');
+      expect(sceneForEffect(RESET, 'snow')).assertEqual('snow');
     });
     it('resetAndZeroHaveNoTimer', 0, () => {
       const vm = new AtmosphereViewModel();

@@ -1,6 +1,6 @@
 import { preferences } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
-import { Atmosphere, RESET, STARRY_SKY, SUNSHINE, validateEffect } from '../model/Atmosphere';
+import { Atmosphere, RESET, STARRY_SKY, SUNSHINE, SNOWFALL, THUNDERSTORM, MIST, validateEffect } from '../model/Atmosphere';
 import { Theme } from '../constants/Theme';
 
 @ObservedV2
@@ -14,18 +14,25 @@ export class AtmosphereViewModel {
   private timer: number = -1;
   private revision: number = 0;
   private quietUntil: number = 0;
+  private recent?: Atmosphere;
+  private recentUntil: number = 0;
 
   @Computed
   get ink(): string {
     if (!this.current) return Theme.accent;
     if (this.current.type === STARRY_SKY) return '#30365F';
+    if (this.current.type === THUNDERSTORM) return '#464171';
+    if (this.current.type === SNOWFALL) return '#315B75';
+    if (this.current.type === MIST) return '#43695D';
     return this.current.type === SUNSHINE ? '#885435' : '#365E80';
   }
 
   @Computed
   get paper(): string {
     if (!this.current) return Theme.white;
-    if (this.current.type === STARRY_SKY) return '#F3F2FF';
+    if (this.current.type === STARRY_SKY || this.current.type === THUNDERSTORM) return '#F3F2FF';
+    if (this.current.type === SNOWFALL) return '#F3FBFF';
+    if (this.current.type === MIST) return '#EFFAF0';
     return this.current.type === SUNSHINE ? '#FFFAEB' : '#F1F8FF';
   }
 
@@ -72,8 +79,21 @@ export class AtmosphereViewModel {
     const safe = validateEffect(effect);
     if (!safe) return undefined;
     this.quietUntil = now + 60000;
-    this.play(safe);
+    this.play(safe, now);
     return this.current;
+  }
+
+  // Keep only the most recent visual choice on this screen. This also
+  // covers a second message arriving after a short effect has faded away.
+  adjust(ticket: number, direction: number, now: number = Date.now()): Atmosphere | undefined {
+    if (!this.automatic || ticket !== this.revision || Math.abs(direction) !== 1) return undefined;
+    const source = this.current ?? (now < this.recentUntil ? this.recent : undefined);
+    const value = (source?.intensity ?? 0.85) + direction * 0.22;
+    const next = new Atmosphere(source?.type ?? 'live', source?.duration ?? 15,
+      Math.max(0.08, Math.min(1, Math.round(value * 100) / 100)));
+    this.quietUntil = now + 60000;
+    this.play(next, now);
+    return next;
   }
 
   dismiss(): void {
@@ -81,10 +101,12 @@ export class AtmosphereViewModel {
     this.reset();
   }
 
-  private play(effect: Atmosphere): void {
+  private play(effect: Atmosphere, now: number): void {
     this.reset();
     if (effect.type === RESET || effect.intensity === 0) return;
     this.current = effect;
+    this.recent = effect;
+    this.recentUntil = now + 90000;
     this.remaining = effect.duration;
     const end = Date.now() + effect.duration * 1000;
     this.timer = setInterval(() => {
@@ -104,6 +126,8 @@ export class AtmosphereViewModel {
 
   reset(): void {
     this.revision++;
+    this.recent = undefined;
+    this.recentUntil = 0;
     this.finish();
   }
 }

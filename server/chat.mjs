@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url';
 
 import { conversationPrompt, writingMessages, outputText } from './prompts.mjs';
 import { localModel, modelAvailable, model as MODEL } from './providers.mjs';
-import { chatEffect, isAmbient, sceneRequest } from './atmosphere.mjs';
+import { chatEffect, isAmbient, sceneRequest, visualRequest } from './atmosphere.mjs';
 
 class RequestError extends Error {
   constructor(status, code) {
@@ -68,7 +68,7 @@ export function createChatServer(generate = localModel, timeoutMs = 75000, avail
     try {
       if (req.headers.origin) throw new RequestError(403, 'browser_denied');
       if (req.method === 'GET' && req.url === '/health') {
-        return send(res, 200, { service: 'sky-diary', model: MODEL, writingVersion: 1, atmosphereVersion: 2, busy });
+        return send(res, 200, { service: 'sky-diary', model: MODEL, writingVersion: 1, atmosphereVersion: 3, busy });
       }
       if (req.method === 'GET' && req.url === '/api/status') {
         const installed = await available();
@@ -88,11 +88,16 @@ export function createChatServer(generate = localModel, timeoutMs = 75000, avail
       timer = setTimeout(() => controller.abort(), timeoutMs);
       const result = await generate(messages, controller.signal, input.scene);
       if (controller.signal.aborted) throw new RequestError(504, 'timeout');
-      const text = outputText(input.scene, result?.reply ?? result);
+      const request = writing ? '' : sceneRequest(messages);
+      let text = outputText(input.scene, result?.reply ?? result);
+      if (!writing && visualRequest(request)) {
+        // Some small models append an invented countdown. Only the client
+        // knows the effective timer, especially for relative changes.
+        text = text.replace(/[，,。！!；\s]+(?:保持|持续|还有)?\s*[0-9零一二两三四五六七八九十百]+\s*秒(?:钟)?[。！!]*$/u, '。');
+      }
       if (typeof text !== 'string' || !text.trim() || text.length > 1600) {
         throw new RequestError(502, 'invalid_reply');
       }
-      const request = writing ? '' : sceneRequest(messages);
       const uiEffect = writing ? undefined : chatEffect(request, result?.uiEffect);
       const ambient = uiEffect && isAmbient(request) ? true : undefined;
       send(res, 200, { reply: text.trim(), uiEffect, ambient });

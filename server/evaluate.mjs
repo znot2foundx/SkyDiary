@@ -27,13 +27,19 @@ const cases = [
   ['excerpt', '晚风吹过湖面', '我想接着写，能给一个具体的小问题吗？'],
   ['letter', '公交车开走了。我本来有点烦，可站台旁的小狗靠着我的鞋睡着了，就等了下一班。'],
   ['free_chat', '陪我待一会儿吧。', undefined, undefined, 'invite'],
-  ['free_chat', '好呀！', undefined, 'choose', 'accept']
+  ['free_chat', '好呀！', undefined, 'choose', 'accept'],
+  ['free_chat', '想看雪，保持30秒。', undefined, 'snowfall', 'invite'],
+  ['free_chat', '再淡一点。', undefined, undefined, 'adjust'],
+  ['free_chat', '来一场雷雨吧。', undefined, 'thunderstorm'],
+  ['free_chat', '让这里起雾吧。', undefined, 'mist'],
+  ['free_chat', '今晚下雪了，不用换背景。'],
+  ['free_chat', '换回实况。', undefined, 'reset']
 ];
 
 let invitation = [];
 for (const [scene, source, question, expected, step] of cases) {
   const chat = scene === 'free_chat';
-  const history = step === 'accept' ? invitation : [];
+  const history = step === 'accept' || step === 'adjust' ? invitation : [];
   const input = chat ? { scene, messages: [...history, { role: 'user', content: source }] } :
     { scene, version: 1, consent: true, source, question };
   const before = Date.now();
@@ -41,7 +47,7 @@ for (const [scene, source, question, expected, step] of cases) {
   try {
     const res = await fetch(root + (chat ? 'chat' : 'writing'), {
       method: 'POST', signal: AbortSignal.timeout(83000),
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input)
+      headers: { 'Content-Type': 'application/json', Connection: 'close' }, body: JSON.stringify(input)
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const { reply, uiEffect, ambient } = await res.json();
