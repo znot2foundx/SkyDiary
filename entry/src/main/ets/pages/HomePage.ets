@@ -1,3 +1,5 @@
+import { LakeScene } from '../components/AtmosphereLayer';
+import { darkScene } from '../model/Weather';
 import { Theme } from '../constants/Theme';
 import { WeatherViewModel } from '../viewmodel/WeatherViewModel';
 import { Diary } from '../model/Diary';
@@ -17,30 +19,25 @@ export struct HomePage {
   @Event calendar: () => void = () => {};
   @Event forecast: () => void = () => {};
 
-  private scene(): Resource {
-    switch (this.weather.report?.scene) {
-      case 'night': return $r('app.media.sky_night');
-      case 'nightRain': return $r('app.media.sky_night_rain');
-      case 'rain': return $r('app.media.sky_rain');
-      case 'snow': return $r('app.media.sky_snow');
-      case 'cloud': return $r('app.media.sky_cloud');
-      default: return $r('app.media.sky_sun');
-    }
-  }
+  @Param visible: boolean = true;
+  @Param reduced: boolean = false;
+  @Local compact: boolean = false;
+  @Local wide: boolean = false;
 
   private updateLabel(): string {
     const report = this.weather.report;
     if (this.weather.loading) return '更新中…';
-    if (!report) return '点击重试';
+    if (!report) return this.weather.failed ? this.weather.failure + ' · 重试' : '点击重试';
     if (this.weather.failed || report.time.slice(0, 10) !== this.today) {
-      return '缓存 ' + report.time.slice(5, 10) + ' ' + report.time.slice(11) + ' · 重试';
+      return (this.weather.failed ? this.weather.failure + ' · ' : '') +
+        '缓存 ' + report.time.slice(5, 10) + ' ' + report.time.slice(11) + ' · 重试';
     }
     return report.time.slice(11) + ' 更新';
   }
 
   @Computed
   get ink(): string {
-    return this.weather.report?.scene.startsWith('night') ? '#FFFCF1' : '#203D4C';
+    return darkScene(this.weather.report?.scene ?? 'overcast') ? '#FFFCF1' : '#203D4C';
   }
 
   @Builder
@@ -55,12 +52,12 @@ export struct HomePage {
           Image($r('app.media.ic_right')).width(13).height(13).colorFilter(Theme.tint(this.ink))
         }.height(42).onClick(() => this.cities()).accessibilityGroup(true).accessibilityText('切换城市')
       }.width('100%')
-      Text(prettyDay(this.today)).fontSize(15).fontColor(this.ink).margin({ top: 10 })
+      Text(prettyDay(this.today)).fontSize(15).fontColor(this.ink).margin({ top: this.compact ? 0 : 10 })
       if (this.weather.report) {
         Column({ space: 4 }) {
           Row({ space: 7 }) {
-            Text(this.weather.report.temperature + '°').fontSize(60).fontWeight(300).fontColor(this.ink)
-            Text(this.weather.report.description).fontSize(20).fontColor(this.ink).margin({ top: 18 })
+            Text(this.weather.report.temperature + '°').fontSize(this.compact ? 40 : 60).fontWeight(300).fontColor(this.ink)
+            Text(this.weather.report.description).fontSize(this.compact ? 16 : 20).fontColor(this.ink).margin({ top: this.compact ? 6 : 18 })
             Image($r('app.media.ic_right')).width(17).height(17).margin({ top: 18 }).colorFilter(Theme.tint(this.ink))
           }
           Text(this.weather.report.low + '° / ' + this.weather.report.high + '°    湿度 ' +
@@ -80,7 +77,7 @@ export struct HomePage {
         } else {
           Image($r('app.media.ic_sync')).width(14).height(14).colorFilter(Theme.tint(this.ink))
         }
-        Text(this.updateLabel()).fontSize(12).fontColor(this.ink)
+        Text(this.updateLabel()).fontSize(12).fontColor(this.ink).maxLines(2)
       }.height(36).enabled(!this.weather.loading).onClick(() => this.weather.refresh())
       .accessibilityGroup(true).accessibilityText('刷新天气')
     }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 24, top: 7, right: 20 })
@@ -101,11 +98,17 @@ export struct HomePage {
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
-      Image(this.scene()).width('100%').height('100%').objectFit(ImageFit.Fill)
+      Stack() {
+        LakeScene({ scene: this.weather.report?.scene ?? 'overcast', reduced: this.reduced,
+          animate: this.visible && !!this.weather.report })
+      }.width('100%').height('100%').hitTestBehavior(HitTestMode.None)
+        .backgroundColor(this.ink === '#FFFCF1' ? '#374D65' : '#ADC4CF')
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
-      this.temperature()
       Column() {
-        Blank().height('30%').constraintSize({ minHeight: 227 })
+        this.temperature()
+      }.width(this.wide ? '49%' : '100%')
+      Column() {
+        Blank().height(this.compact ? '0%' : '30%').constraintSize({ minHeight: this.compact ? 183 : 227 })
         this.pullTab()
       }.alignItems(HorizontalAlign.Start).width(43).height('100%')
       Column() {
@@ -122,10 +125,14 @@ export struct HomePage {
         Column() {
           PaperStack({ entries: this.entries, today: this.today, weather: this.weather.snapshot(),
             write: this.write, open: this.open, seeAll: this.seeAll, tag: this.tag })
-        }.width('100%').height('25%').constraintSize({ minHeight: 174, maxHeight: 228 })
+        }.width(this.wide ? '51%' : '100%').height(this.wide ? '55%' : '25%')
+        .constraintSize({ minHeight: this.compact ? 152 : 174, maxHeight: 228 }).alignSelf(ItemAlign.End)
         .padding({ left: 18, right: 18 })
         Row().height(75)
       }.width('100%').height('100%').hitTestBehavior(HitTestMode.Transparent)
-    }.width('100%').height('100%')
+    }.width('100%').height('100%').onAreaChange((_, area: Area) => {
+      this.compact = Number(area.height) < 660;
+      this.wide = Number(area.width) > Number(area.height) && Number(area.width) >= 610;
+    })
   }
 }

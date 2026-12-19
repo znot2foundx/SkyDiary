@@ -103,7 +103,7 @@ export struct MyPage {
               .selectedColor(Theme.accent).accessibilityText('允许 AI 切换氛围')
               .onChange((value: boolean) => this.atmosphere.setAutomatic(value))
           }.width('100%')
-          Text('晴空会偶尔随聊天变换湖景。也可以说“想看看星星”或“恢复原样”。长按树洞或编辑器标题可立即恢复。')
+          Text('树洞默认跟随今日天气。试试“想看雪”“再淡一点”。说“恢复原样”或长按树洞、编辑器标题即可恢复。')
             .fontColor(Theme.soft).fontSize(14).lineHeight(22)
           Divider().color(Theme.line)
           Row() {
@@ -113,7 +113,7 @@ export struct MyPage {
               .selectedColor(Theme.accent).accessibilityText('减少动态效果')
               .onChange((value: boolean) => this.atmosphere.setReduced(value))
           }.width('100%')
-          Text('开启后仅显示静态底色。画面不改变日记里的天气。')
+          Text('开启后今日和树洞保留静态插画，停用飘雪、雨丝和光效。临时湖景不改变日记里的天气。')
             .fontColor(Theme.soft).fontSize(14).lineHeight(22)
           if (this.atmosphere.storageError) {
             Text('氛围偏好暂时无法保存。').fontSize(14).fontColor(Theme.red)

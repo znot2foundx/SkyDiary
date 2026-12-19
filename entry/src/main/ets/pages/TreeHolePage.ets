@@ -9,6 +9,10 @@ import { ChatViewModel } from '../viewmodel/ChatViewModel';
 
 @ComponentV2
 export struct TreeHolePage {
+  @Param live: string = 'overcast';
+  @Param active: boolean = true;
+  @Local shown: boolean = true;
+  @Local roomy: boolean = true;
   @Require @Param vm: ChatViewModel;
   @Require @Param stack: NavPathStack;
   @Require @Param source: WritingSource;
@@ -51,29 +55,29 @@ export struct TreeHolePage {
       Image(art).width(25).height(25)
       Text(text).layoutWeight(1).fontSize(15).fontColor(Theme.ink)
       Image($r('app.media.ic_right')).width(14).height(14).colorFilter(Theme.tint(Theme.soft))
-    }.width('100%').padding({ top: 14, bottom: 14, left: 16, right: 16 })
-    .borderRadius(18).backgroundColor(Theme.white).accessibilityGroup(true)
+    }.constraintSize({ maxWidth: '100%', minHeight: 43 }).padding({ top: 8, bottom: 8, left: 15, right: 14 })
+    .borderRadius(22).backgroundColor('#E9FFFFFF').accessibilityGroup(true)
     .onClick(() => this.vm.draft = text)
   }
 
   @Builder
   welcome() {
-    Column({ space: 11 }) {
-      if (!this.vm.atmosphere.current || this.vm.atmosphere.reduced) {
-        Image($r('app.media.sky_sun')).width('100%').height(170).objectFit(ImageFit.Cover).borderRadius(23)
-      }
-      Column({ space: 8 }) {
-        Text('到湖边坐一会儿吧').fontSize(23).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
-        Text('我是晴空，陪你聊天的 AI。可以从一件小事说起，也可以一起找点写日记的灵感。')
-          .lineHeight(24).fontSize(15).fontColor(Theme.soft)
-      }.width('100%').padding(14).alignItems(HorizontalAlign.Start).borderRadius(18)
-      .backgroundColor(this.vm.atmosphere.current ? '#EFFFFFFF' : Color.Transparent)
-      if (!this.vm.draft && (!this.vm.atmosphere.current || this.vm.atmosphere.reduced)) {
+    Column({ space: 9 }) {
+      Column({ space: 5 }) {
+        Text('到湖边坐一会儿吧').fontSize(22).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
+        Text('我是晴空，陪你聊天的 AI。今天想从哪儿说起？')
+          .lineHeight(21).fontSize(14).fontColor(Theme.soft)
+      }.width('100%').padding({ left: 17, right: 14, top: 13, bottom: 13 })
+      .alignItems(HorizontalAlign.Start).borderRadius({ topLeft: 5, topRight: 20, bottomLeft: 20, bottomRight: 20 })
+      .backgroundColor('#EFFFFFFF')
+      if (!this.vm.draft) {
+        Blank().layoutWeight(1)
         this.suggestion($r('app.media.weather_sun'), '想和你分享今天的一件小事')
         this.suggestion($r('app.media.weather_rain'), '我想说说话，请先听我讲')
         this.suggestion($r('app.media.weather_part'), '今天的日记，可以从哪里写起？')
       }
-    }.width('100%').alignItems(HorizontalAlign.Start)
+    }.width('100%').height(this.roomy ? '100%' : 300)
+    .alignItems(HorizontalAlign.Start)
   }
 
   @Builder
@@ -167,55 +171,69 @@ export struct TreeHolePage {
         Text(this.vm.draft.length + ' / ' + MAX_INPUT).fontColor(Theme.soft).fontSize(12)
       }
     }.width('100%').padding({ left: 16, right: 16, top: 10, bottom: 12 })
-    .backgroundColor(this.vm.atmosphere.current ? '#EAF2F7F7' : Color.Transparent)
+    .backgroundColor('#EBF4F8F8')
     .borderRadius({ topLeft: 23, topRight: 23 })
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
   }
 
   build() {
     NavDestination() {
       Stack() {
-        AtmosphereLayer({ vm: this.vm.atmosphere })
+        Stack() {
+          AtmosphereLayer({ vm: this.vm.atmosphere, live: this.live, always: true, active: this.shown && this.active })
+        }.width('100%').height('100%').hitTestBehavior(HitTestMode.None)
+        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
         Column() {
           Column() {
             this.header()
-          }.width('100%').backgroundColor(this.vm.atmosphere.current ? '#E6F2F7F7' : Color.Transparent)
+          }.width('100%').backgroundColor('#E8F4F8F8')
           .borderRadius({ bottomLeft: 23, bottomRight: 23 })
+          .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP])
           if (this.vm.warning) {
             Text(this.vm.warning).fontColor(Theme.red).fontSize(13).margin({ left: 18, right: 18 }).backgroundColor(Theme.white)
           }
-          Scroll(this.scroller) {
-            Column({ space: 15 }) {
-              if (this.vm.turns.length === 0 && !this.vm.pending) {
-                this.welcome()
-              }
-              ForEach(this.vm.turns, (turn: ChatTurn) => {
-                Column({ space: 14 }) {
-                  Text(dayKey(new Date(turn.time)).slice(5) + '   ' + clockText(turn.time))
-                    .fontColor(Theme.soft).fontSize(12).padding({ left: 10, right: 10, top: 3, bottom: 3 })
-                    .backgroundColor('#DBFFFFFF').borderRadius(12)
-                  this.bubble(turn.question, true)
-                  this.bubble(turn.answer, false)
-                }.width('100%')
-              }, (turn: ChatTurn) => turn.time.toString())
-              if (this.vm.pending) {
-                this.pendingMessage()
-              }
-            }.width('100%').padding({ left: 18, right: 18, top: 8, bottom: 12 })
+          if (this.vm.turns.length === 0 && !this.vm.pending && this.roomy) {
+            Column() {
+              this.welcome()
+            }.width('100%').layoutWeight(1).padding({ left: 19, right: 19, top: 18, bottom: 16 })
+          } else {
+            Scroll(this.scroller) {
+              Column({ space: 15 }) {
+                if (this.vm.turns.length === 0 && !this.vm.pending) {
+                  this.welcome()
+                }
+                ForEach(this.vm.turns, (turn: ChatTurn) => {
+                  Column({ space: 14 }) {
+                    Text(dayKey(new Date(turn.time)).slice(5) + '   ' + clockText(turn.time))
+                      .fontColor(Theme.soft).fontSize(12).padding({ left: 10, right: 10, top: 3, bottom: 3 })
+                      .backgroundColor('#DBFFFFFF').borderRadius(12)
+                    this.bubble(turn.question, true)
+                    this.bubble(turn.answer, false)
+                  }.width('100%')
+                }, (turn: ChatTurn) => turn.time.toString())
+                if (this.vm.pending) {
+                  this.pendingMessage()
+                }
+              }.width('100%').padding({ left: 18, right: 18, top: 8, bottom: 12 })
+              .onSizeChange(() => {
+                if (this.vm.pending || this.vm.turns.length) this.scroller.scrollEdge(Edge.Bottom);
+              })
+            }.layoutWeight(1).width('100%').scrollBar(BarState.Off).align(Alignment.Top)
             .onSizeChange(() => {
               if (this.vm.pending || this.vm.turns.length) this.scroller.scrollEdge(Edge.Bottom);
             })
-          }.layoutWeight(1).width('100%').scrollBar(BarState.Off).align(Alignment.Top)
-          .onSizeChange(() => {
-            if (this.vm.pending || this.vm.turns.length) this.scroller.scrollEdge(Edge.Bottom);
-          })
+          }
           this.composer()
         }.width('100%').height('100%')
-      }.width('100%').height('100%').linearGradient({ angle: 180,
-        colors: [['#E0EEF1', 0], ['#F6F8F7', 0.55], ['#E7F0F0', 1]] })
+      }.width('100%').height('100%').backgroundColor('#DAE6E8')
+      .onAreaChange((_, area: Area) => this.roomy = Number(area.height) >= 590)
     }.hideTitleBar(true).onBackPressed(() => {
       this.leave();
       return true;
+    }).onWillShow(() => {
+      this.shown = true;
     }).onWillHide(() => {
+      this.shown = false;
       if (!this.returningToPaper) this.vm.atmosphere.reset();
     }).onWillDisappear(() => {
       if (!this.returningToPaper) this.vm.stop();

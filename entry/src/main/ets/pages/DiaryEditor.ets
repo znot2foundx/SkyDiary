@@ -12,6 +12,7 @@ import { notice } from '../utils/Notice';
 
 @ComponentV2
 export struct DiaryEditor {
+  @Param live: string = 'overcast';
   @Param paper: string = Theme.paper;
   @Require @Param atmosphere: AtmosphereViewModel;
   @Require @Param vm: DiaryViewModel;
@@ -273,7 +274,7 @@ export struct DiaryEditor {
     NavDestination() {
       Stack() {
         if (this.visible) {
-          AtmosphereLayer({ vm: this.atmosphere })
+          AtmosphereLayer({ vm: this.atmosphere, live: this.live })
         }
         Column() {
           Column() {

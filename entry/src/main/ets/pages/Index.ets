@@ -1,3 +1,4 @@
+import { darkScene } from '../model/Weather';
 import { Theme } from '../constants/Theme';
 import { DiaryViewModel } from '../viewmodel/DiaryViewModel';
 import { WeatherViewModel } from '../viewmodel/WeatherViewModel';
@@ -29,6 +30,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 struct Index {
   @Local tab: number = 0;
   @Local showCalendar: boolean = false;
+  @Local active: boolean = true;
   @Local rootVisible: boolean = true;
   @Local today: string = dayKey();
   @Local vm: DiaryViewModel = new DiaryViewModel();
@@ -37,6 +39,42 @@ struct Index {
   @Local personal: PersonalViewModel = new PersonalViewModel();
   private stack: NavPathStack = new NavPathStack();
   private clockId: number = -1;
+  @Local insetTop: number = 0;
+  @Local insetBottom: number = 0;
+  @Local insetLeft: number = 0;
+  @Local insetRight: number = 0;
+  private main?: window.Window;
+  private observeInsets = (): void => {
+    if (!this.main) return;
+    const ui = this.getUIContext();
+    const status = this.main.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+    const cut = this.main.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
+    const nav = this.main.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+    this.insetTop = ui.px2vp(Math.max(status.topRect.height, cut.topRect.height));
+    this.insetBottom = ui.px2vp(Math.max(nav.bottomRect.height, status.bottomRect.height, cut.bottomRect.height));
+    this.insetLeft = ui.px2vp(Math.max(nav.leftRect.width, status.leftRect.width, cut.leftRect.width));
+    this.insetRight = ui.px2vp(Math.max(nav.rightRect.width, status.rightRect.width, cut.rightRect.width));
+  };
+
+  @Computed
+  get skyEdge(): string {
+    if (!this.rootVisible || this.tab !== 0 || this.vm.loading || this.vm.failed) return this.personal.paper;
+    switch (this.weather.report?.scene) {
+      case 'night': return '#374F6B';
+      case 'nightCloud': return '#36496A';
+      case 'nightRain': return '#354961';
+      case 'nightStorm': return '#182841';
+      case 'nightSnow': return '#394C74';
+      case 'nightFog': return '#3A4E67';
+      case 'storm': return '#404E73';
+      case 'rain': return '#91ACBD';
+      case 'sun': return '#9EBED5';
+      case 'snow': return '#A4BFD0';
+      case 'fog': return '#A4B9BC';
+      case 'cloud': return '#AEC6D0';
+      default: return '#A6BECA';
+    }
+  }
 
   aboutToAppear(): void {
     this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE);
@@ -50,6 +88,7 @@ struct Index {
   }
 
   onPageShow(): void {
+    this.active = true;
     this.today = dayKey();
     this.weather.resume();
     this.updateStatus();
@@ -71,6 +110,7 @@ struct Index {
   }
 
   onPageHide(): void {
+    this.active = false;
     this.stopClock();
     this.chat.atmosphere.reset();
   }
@@ -78,6 +118,9 @@ struct Index {
   aboutToDisappear(): void {
     this.stopClock();
     this.chat.stop();
+    this.weather.close();
+    this.main?.off('avoidAreaChange', this.observeInsets);
+    this.main = undefined;
   }
 
   @Monitor('tab', 'rootVisible', 'weather.report', 'vm.loading', 'vm.failed')
@@ -86,8 +129,13 @@ struct Index {
     if (!context) return;
     try {
       const mainWindow = await window.getLastWindow(context);
+      if (!this.main) {
+        this.main = mainWindow;
+        this.observeInsets();
+        mainWindow.on('avoidAreaChange', this.observeInsets);
+      }
       const dark = this.rootVisible && this.tab === 0 && !this.vm.loading && !this.vm.failed &&
-        this.weather.report?.scene.startsWith('night');
+        darkScene(this.weather.report?.scene ?? 'overcast');
       await mainWindow.setWindowSystemBarProperties({ statusBarContentColor: dark ? '#FFFFFF' : '#203A49' });
     } catch {
       hilog.warn(0x0000, 'SkyDiary', '保留系统状态栏颜色');
@@ -117,7 +165,7 @@ struct Index {
   destination(name: string, param: Object) {
     if (name === 'edit') {
       DiaryEditor({ args: param as EditorArgs, vm: this.vm, stack: this.stack, atmosphere: this.chat.atmosphere,
-        paper: this.personal.paper })
+        paper: this.personal.paper, live: this.weather.report?.scene ?? 'overcast' })
     } else if (name === 'filtered') {
       NavDestination() {
         Column() {
@@ -140,7 +188,8 @@ struct Index {
     } else if (name === 'forecast') {
       ForecastPage({ vm: this.weather, stack: this.stack })
     } else if (name === 'tree') {
-      TreeHolePage({ vm: this.chat, stack: this.stack, source: param as WritingSource })
+      TreeHolePage({ vm: this.chat, stack: this.stack, source: param as WritingSource,
+        live: this.weather.report?.scene ?? 'overcast', active: this.active })
     } else if (name === 'model') {
       ModelPage({ chat: this.chat, stack: this.stack })
     } else if (name === 'writing') {
@@ -184,7 +233,8 @@ struct Index {
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
   }
 
-  build() {
+  @Builder
+  content() {
     Navigation(this.stack) {
       Column() {
         if (this.vm.loading) {
@@ -199,7 +249,8 @@ struct Index {
         } else {
           Stack({ alignContent: Alignment.Bottom }) {
             if (this.tab === 0) {
-              HomePage({ weather: this.weather, entries: this.vm.entries, today: this.today,
+              HomePage({ weather: this.weather, visible: this.active && this.rootVisible && !this.showCalendar,
+                reduced: this.chat.atmosphere.reduced, entries: this.vm.entries, today: this.today,
                 write: () => this.write(), calendar: () => this.setCalendar(true),
                 open: (id: number) => this.stack.pushPathByName('detail', id),
                 cities: () => this.stack.pushPathByName('cities', 0),
@@ -238,5 +289,16 @@ struct Index {
       }.width('100%').height('100%').justifyContent(FlexAlign.Center).backgroundColor(this.personal.paper)
     }.hideTitleBar(true).mode(NavigationMode.Stack).navDestination(this.destination)
     .onNavBarStateChange((visible: boolean) => this.rootVisible = visible)
+  }
+
+  build() {
+    Column() {
+      Row().height(this.insetTop).width('100%').backgroundColor(this.skyEdge)
+      Column() {
+        this.content()
+      }.width('100%').layoutWeight(1)
+      Row().height(this.insetBottom).width('100%').backgroundColor('#F4F8F8')
+    }.width('100%').height('100%').padding({ left: this.insetLeft, right: this.insetRight })
+    .backgroundColor(this.personal.paper)
   }
 }
