@@ -103,28 +103,28 @@ export function completionResult(raw: string, writing: boolean, latest: string, 
     throw new Error('回复无效');
   }
   const text = value.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, '').replace(/\s*\x60\x60\x60$/, '');
-  const request = writing ? '' : explicitScene(latest);
-  const seconds = latest.match(/(\d{1,4})\s*秒/);
-  const strength = /淡一?点|柔和|浅一些/.test(latest) ? 0.35 : (/浓一?点|强一点/.test(latest) ? 0.95 : undefined);
-  if (writing || !text.startsWith('{')) {
-    if (text.length > 1600 || !text) throw new Error('回复无效');
-    return { reply: text, uiEffect: request ? new Atmosphere(request,
-      seconds ? Math.max(5, Math.min(30, Number(seconds[1]))) : 15, strength ?? 0.7) : undefined };
-  }
-  const result = readChatResponse(text);
-  if (adjustment(latest)) return { reply: result.reply };
+  if (!text || ((writing || !text.startsWith('{')) && text.length > 1600)) throw new Error('回复无效');
+  if (writing) return { reply: text };
+  const result: ChatResult = text.startsWith('{') ? readChatResponse(text) : { reply: text };
+  // Keep an explicit refusal ahead of both the plain-text fallback and an
+  // unsolicited model choice, even when the same message has an ambient cue.
+  const keep = /保持原样|(?:背景|画面|页面|氛围)(?:就)?(?:不变|不换|别动|照旧)|不(?:再)?(?:更换|改动|改变|切换|调整|换|改|调|动)(?:背景|画面|页面|氛围|特效)/.test(latest);
+  if (keep || adjustment(latest)) return { reply: result.reply };
+  const request = explicitScene(latest);
   if (request) {
+    const seconds = latest.match(/(\d{1,4})\s*秒/);
+    const strength = /淡一?点|柔和|浅一些/.test(latest) ? 0.35 : (/浓一?点|强一点/.test(latest) ? 0.95 : undefined);
     const duration = seconds ? Math.max(5, Math.min(30, Number(seconds[1]))) : result.uiEffect?.duration;
     return { reply: result.reply, uiEffect: new Atmosphere(request, duration, strength ?? result.uiEffect?.intensity) };
   }
-  if (!result.uiEffect) return result;
   if (/^(?:好|好的|好呀|好啊|好哇|好吧|可以|可以呀|行|行呀|嗯嗯|愿意|想看|想呀)[！!。~～]*$/.test(latest)) {
-    const offer = previous.match(/(?:^|[。！!，,])\s*(?:要不要|想不想|想|要|我们|我陪你|一起)(?:我陪你|一起)?(?:去湖边)?(看(?:一看|看)?星星|看星空|听听雨|听雨|看细雨|看雪|看看雪|看雪花|晒晒太阳|晒太阳)(?:吗|么|[，,]?(?:好吗|好不好))?[？?]$/);
+    const offer = previous.trim().match(/(?:^|[。！!，,~～\n])\s*(?:要不要|想不想|想|要|我们|我陪你|一起)(?:我陪你|一起)?(?:去湖边)?(看(?:一看|看)?星星|看星空|听听雨|听雨|看细雨|看雪|看看雪|看雪花|晒晒太阳|晒太阳)(?:吗|么|[，,]?(?:好吗|好不好))?[？?][~～]?$/);
     if (!offer || /还是|或者|[“「『"]|明天|下次/.test(previous)) return { reply: result.reply };
     const scene = offer[1].includes('雪') ? SNOWFALL : (offer[1].includes('星') ? STARRY_SKY :
       (offer[1].includes('雨') ? LIGHT_RAIN : SUNSHINE));
     return { reply: result.reply, uiEffect: new Atmosphere(scene) };
   }
+  if (!result.uiEffect) return result;
   if (/不要|不用|别|不想|不需要|不必|不喜欢|翻译|造句|预报|明天|想起|[“「『"]/.test(latest)) return { reply: result.reply };
   const explicit = /背景|氛围|页面|画面|色调|稿纸|纸张|编辑器|帮我换|想看|让我看|看看星|来点|来一|想听|恢复|关掉|复位|取消特效/.test(latest);
   const effect = result.uiEffect;

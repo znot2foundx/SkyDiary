@@ -46,10 +46,21 @@ export default function providerTest() {
     it('routineMessagesAndRefusalsCannotTriggerProviderSuggestions', 0, () => {
       const raw = completion('{"reply":"我在","uiEffect":{"type":"starry_sky"}}');
       expect(completionResult(raw, false, '好呀', '要不要一起听雨？').uiEffect?.type).assertEqual('light_rain');
+      expect(completionResult(raw, false, '好呀！', '好呀～要不要一起看星星？').uiEffect?.type).assertEqual('starry_sky');
+      expect(completionResult(completion('好啊'), false, '好呀', '要不要一起看雪？').uiEffect?.type).assertEqual('snowfall');
+      expect(completionResult(completion('好啊'), true, '好呀', '要不要一起看雪？').uiEffect === undefined).assertTrue();
+      expect(completionResult(raw, false, '好呀', '一起看星星还是听雨？').uiEffect === undefined).assertTrue();
       expect(completionResult(raw, false, '好呀', '一起聊聊吗？').uiEffect === undefined).assertTrue();
       for (const text of ['晚上吃了面', '不要让页面变暗', '我想起了星空', '好难过，睡不着', '不用调背景']) {
         expect(completionResult(raw, false, text).uiEffect === undefined).assertTrue();
       }
+    });
+    it('keepCurrentSceneWinsOverProviderAndAmbientCue', 0, () => {
+      const offered = completion('{"reply":"嗯","uiEffect":{"type":"starry_sky"}}');
+      for (const text of ['夜深了，画面不变。', '好开心，保持原样。', '这里好安静，不换背景了。']) {
+        expect(completionResult(offered, false, text).uiEffect === undefined).assertTrue();
+      }
+      expect(completionResult(completion('好'), false, '不换背景，我只是说想看雪').uiEffect === undefined).assertTrue();
     });
     it('deepSeekAndPlainTextWeatherRequests', 0, () => {
       const payload = chatPayload([], TRIAL_MESSAGE);

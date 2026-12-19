@@ -8,7 +8,7 @@ export function sceneRequest(messages) {
   if (!/^(?:好|好的|好呀|好啊|好哇|好吧|可以|可以呀|行|行呀|嗯嗯|愿意|想看|想呀)[！!。~～]*$/.test(last) ||
       prior?.role !== 'assistant') return last;
   // Match one invitation, not a choice, quoted sentence or unrelated question.
-  const offer = prior.content.match(/(?:^|[。！!，,])\s*(?:要不要|想不想|想|要|我们|我陪你|一起)(?:我陪你|一起)?(?:去湖边)?(看(?:一看|看)?星星|看星空|听听雨|听雨|看细雨|看雪|看看雪|看雪花|晒晒太阳|晒太阳)(?:吗|么|[，,]?(?:好吗|好不好))?[？?]$/);
+  const offer = prior.content.trim().match(/(?:^|[。！!，,~～\n])\s*(?:要不要|想不想|想|要|我们|我陪你|一起)(?:我陪你|一起)?(?:去湖边)?(看(?:一看|看)?星星|看星空|听听雨|听雨|看细雨|看雪|看看雪|看雪花|晒晒太阳|晒太阳)(?:吗|么|[，,]?(?:好吗|好不好))?[？?][~～]?$/);
   if (!offer || /还是|或者|[“「『"]|明天|下次/.test(prior.content)) return last;
   return '请陪我' + offer[1];
 }
@@ -24,7 +24,12 @@ export function normalizeEffect(value) {
     intensity: Math.max(0, Math.min(1, intensity)) };
 }
 
+export function keepScene(text) {
+  return /保持原样|(?:背景|画面|页面|氛围)(?:就)?(?:不变|不换|别动|照旧)|(?:不用|不必|不要|不想|不需要|别|不)(?:再)?(?:更换|改动|改变|切换|调整|换|改|调|动)(?:背景|画面|页面|氛围|特效|了|吧|[，。！？,!?]|$)/.test(text);
+}
+
 function intent(text) {
+  if (keepScene(text)) return;
   if (/[“「『"]|写一|写首|造句|翻译|预报|天气怎么样|想知道|想起|想问|明天|会不会|会下|看到过/.test(text)) return;
   if (/(?:不要|别|不用|不想|不必)(?:恢复|关|换回|停)/.test(text)) return;
   if (/恢复原样|跟随天气|换回实况|换回原来|恢复默认|恢复原来|关[掉闭]?(?:背景|氛围|特效|动画)|(?:停止|停掉|取消)(?:下雨|动画|特效|氛围)|别再下雨|不要特效/.test(text)) {

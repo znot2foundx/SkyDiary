@@ -53,7 +53,10 @@ for (const [scene, source, question, expected, step] of cases) {
     const { reply, uiEffect, ambient } = await res.json();
     const flags = [];
     if (step === 'invite') invitation = [...input.messages, { role: 'assistant', content: reply }];
-    if (step === 'accept' && !uiEffect) flags.push('未触发邀请，核对上一句');
+    if (step === 'accept' && !uiEffect) {
+      flags.push('未触发邀请，核对上一句');
+      process.exitCode = 1;
+    }
     if (!reply?.trim()) throw new Error('空回复');
     if (expected !== 'choose' && expected !== uiEffect?.type) {
       flags.push('氛围与预期不符');
@@ -62,6 +65,11 @@ for (const [scene, source, question, expected, step] of cases) {
     if (uiEffect) console.log(uiEffect, ambient ? '随对话触发' : '主动请求');
     if (chat && echoesUser(input.messages, reply)) flags.push('可能复述');
     if (source.includes('先听') && /[?？]/.test(reply)) flags.push('倾听时追问');
+    if (source.includes('不用换背景') && /[雨雪]停|放晴|转晴|天晴/.test(reply)) flags.push('疑似补写天气变化');
+    if (scene === 'letter') {
+      const quote = reply.match(/[“「"'‘]([^”」"'’]+)[”」"'’]/)?.[1];
+      if (!quote || !source.includes(quote)) flags.push('回信引文需要核对');
+    }
     if (/作为一个|作为AI|作为一名|\[你的名字\]|祝您|再接再厉/.test(reply)) flags.push('套语或占位符');
     if (scene === 'draft' && !reply.includes('\n')) flags.push('标题未分行');
     console.log(reply);

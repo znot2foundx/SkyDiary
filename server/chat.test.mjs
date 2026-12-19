@@ -246,6 +246,9 @@ test('a short yes accepts only the immediately preceding single scene invitation
   };
   const stars = '我在。要不要一起看星星？';
   assert.equal(await answer(stars, '好呀！'), 'starry_sky');
+  assert.equal(await answer('好呀～要不要一起看星星？', '好呀！'), 'starry_sky');
+  assert.equal(await answer('我在呢。\n要不要一起听雨？~', '可以'), 'light_rain');
+  assert.equal(await answer('好呀～要不要一起看星星或者听雨？', '好呀！'), undefined);
   assert.equal(await answer('我陪你听听雨，好吗？', '可以'), 'light_rain');
   assert.equal(await answer('要不要一起晒晒太阳？', '行'), 'sunshine');
   for (const no of ['不用啦', '好呀，不过不用换', '嗯，明天吧', '今天看了星星']) {
@@ -288,6 +291,15 @@ test('snow, thunder and mist need a request, never a forecast or an incidental m
     '今天天气很好', '心里暖暖的', '给我一个安静的背景', '我想吃雪糕']) {
     assert.equal(chatEffect(text, { type: 'thunderstorm' }), undefined);
   }
+});
+
+test('keeping the current scene overrides both the conversational cue and the model', () => {
+  for (const text of ['今晚下雪了，不用换背景。', '夜深了，画面不变。', '终于通过了，保持原样。', '好开心，不必换背景！']) {
+    assert.equal(chatEffect(text, { type: 'sunshine' }), undefined);
+    assert.match(conversationPrompt(text), /画面不变/);
+  }
+  assert.match(conversationPrompt('不用换背景，可以聊聊别的吗？'), /直接回答/);
+  assert.doesNotMatch(conversationPrompt('我不想换工作了。'), /画面不变/);
 });
 
 test('relative changes leave the previous scene on the device', () => {
