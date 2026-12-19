@@ -2,7 +2,7 @@ import { preferences } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { CITIES, City, Weather, parseWeather } from '../model/Weather';
-import { fetchWeather } from '../service/WeatherService';
+import { WeatherService, WeatherSource } from '../service/WeatherService';
 import { dayKey } from '../utils/Calendar';
 
 @ObservedV2
@@ -11,6 +11,18 @@ export class WeatherViewModel {
   @Trace report: Weather | undefined = undefined;
   @Trace loading: boolean = false;
   @Trace failed: boolean = false;
+  @Trace failure: string = '';
+  private source: WeatherSource;
+
+  constructor(source: WeatherSource = new WeatherService()) {
+    this.source = source;
+  }
+
+  close(): void {
+    this.generation++;
+    this.source.cancel();
+    this.loading = false;
+  }
   @Trace storageError: boolean = false;
   private prefs?: preferences.Preferences;
   private generation: number = 0;
@@ -79,8 +91,9 @@ export class WeatherViewModel {
     this.lastRequest = Date.now();
     this.loading = true;
     this.failed = false;
+    this.failure = '';
     try {
-      const raw = await fetchWeather(city);
+      const raw = await this.source.fetch(city);
       // 切换城市时，后到达的旧响应不能覆盖新城市的天气。
       if (request !== this.generation) return;
       this.report = parseWeather(raw, city.name);
@@ -88,7 +101,9 @@ export class WeatherViewModel {
     } catch (err) {
       if (request === this.generation) {
         this.failed = true;
-        hilog.warn(0x0000, 'SkyDiary', '天气请求失败 %{public}d', err.code);
+        this.failure = err.message === '天气更新超时' ? '天气更新超时' :
+          (err.message === '天气服务繁忙' ? '天气服务繁忙' : '天气更新失败');
+        hilog.warn(0x0000, 'SkyDiary', '天气请求未完成');
       }
     } finally {
       if (request === this.generation) this.loading = false;

@@ -65,6 +65,21 @@ interface DayForecast {
   temperature_2m_min: number[];
 }
 
+// The weather report is the source of truth for both the home and chat landscape.
+export function weatherScene(description: string, daytime: boolean): string {
+  if (description === '雷雨') return daytime ? 'storm' : 'nightStorm';
+  if (description.includes('雪')) return daytime ? 'snow' : 'nightSnow';
+  if (description.includes('雨')) return daytime ? 'rain' : 'nightRain';
+  if (description === '雾') return daytime ? 'fog' : 'nightFog';
+  if (description === '晴' || description === '晴间多云') return daytime ? 'sun' : 'night';
+  if (!daytime) return 'nightCloud';
+  return description === '多云' ? 'cloud' : 'overcast';
+}
+
+export function darkScene(scene: string): boolean {
+  return scene.startsWith('night') || scene === 'storm';
+}
+
 // 旧版 Preferences 只存一天的高低温，缺少预报时保留当前实况。
 function readForecast(daily: DayForecast): ForecastDay[] {
   const rows: ForecastDay[] = [];
@@ -125,7 +140,8 @@ export function parseWeather(payload: string, city: string): Weather {
     now.relative_humidity_2m < 0 || now.relative_humidity_2m > 100 ||
     !Number.isInteger(now.weather_code) || (now.is_day !== 0 && now.is_day !== 1) ||
     !Array.isArray(daily.temperature_2m_max) || !Array.isArray(daily.temperature_2m_min) ||
-    !Number.isFinite(daily.temperature_2m_max[0]) || !Number.isFinite(daily.temperature_2m_min[0])) {
+    !Number.isFinite(daily.temperature_2m_max[0]) || !Number.isFinite(daily.temperature_2m_min[0]) ||
+    daily.temperature_2m_min[0] > daily.temperature_2m_max[0]) {
     throw new Error('天气数据不完整');
   }
   const report = new Weather();
@@ -137,16 +153,6 @@ export function parseWeather(payload: string, city: string): Weather {
   report.humidity = Math.round(now.relative_humidity_2m);
   report.time = now.time.slice(0, 16);
   report.forecast = readForecast(daily);
-  if (report.description.includes('雪')) {
-    report.scene = 'snow';
-  } else if (now.is_day === 0 && now.weather_code >= 51) {
-    report.scene = 'nightRain';
-  } else if (now.is_day === 0) {
-    report.scene = 'night';
-  } else if (now.weather_code >= 51) {
-    report.scene = 'rain';
-  } else if (now.weather_code > 1) {
-    report.scene = 'cloud';
-  }
+  report.scene = weatherScene(report.description, now.is_day === 1);
   return report;
 }
