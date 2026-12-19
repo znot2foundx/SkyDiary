@@ -1,5 +1,48 @@
 # 晴空日记 · 开发与测试记录
 
+## 2026 年 12 月 19 日 · 第七阶段
+
+使用 DevEco Studio 6.0.2.670、编译 SDK 6.0.2.130、API 22 手机模拟器和本地 Qwen3 4B。Stage 工程目标与最低兼容 API 为 20。用独立包名做界面验证，另用隔离测试程序验证安全存储和导出内容。日记、对话和外部配置均为测试素材，未使用真实 API Key。未覆盖原应用。
+
+![晴空邀请、编辑器星夜、足迹与个人设置](stage7.jpg)
+
+### 可复现的检查
+
+在工程根目录执行 `tools/verify.ps1`。启动电脑上的本机服务后，单独运行 `node server/evaluate.mjs` 做模型评估。
+
+| 项目 | 结果 | 主要检查点 |
+| --- | --- | --- |
+| Hypium | 48/48，无失败、错误或忽略 | 新增 [6 项统计、标签与导出](../entry/src/test/Review.test.ets)、[5 项 API 协议](../entry/src/test/Provider.test.ets)和 [1 项冷却与主动覆盖](../entry/src/test/Atmosphere.test.ets)。含同日多篇、跨年、闰日补写与删除、错误字段和分享授权 |
+| [Node](../server/chat.test.mjs) | 20/20 | 新增随对话选景、自然语言控制、单一邀请与紧邻同意。覆盖拒绝、换话题、未知指令与写作隔离 |
+| Hvigor | 构建通过 | 调试 HAP 未签名，正式工程包名为 `com.skyjournal.qingkong` |
+| [本机模型](ai.md) | 20 次真实推理 | 收到可解析回复，包括 18 个独立用例与连续两轮的邀请和接受。生成质量单独人工核对 |
+
+### 模拟器界面和设备行为
+
+| 操作 | 观察 |
+| --- | --- |
+| 从[空白会话](screenshots/empty-chat-7.jpg)发送“夜深了，房间里静悄悄的。” | 自然出现[星夜](screenshots/context-7.jpg)，无顶部样式选择和倒计时。重启后[仅恢复对话](screenshots/restart-7.jpg)，不重播画面 |
+| 发送“陪我待一会儿吧。” | 晴空[先问是否一起看星星](screenshots/invite-7.jpg)，保持原样。回“好呀！”后[亮起星光](screenshots/accepted-7.jpg)。再请求暖色、淡一点、20 秒，出现[柔和暖阳](screenshots/warm-7.jpg) |
+| 直接请求[看星星](screenshots/explicit-7.jpg)，再长按标题 | [原背景恢复](screenshots/restored-7.jpg)，文字仍在 |
+| 从编辑中的日记打开树洞，要求日记背景为星空并返回 | [稿纸与湖景](screenshots/editor-7.jpg)跟随选择，正文、标签和福州小雨 15°C 仍在 |
+| 保存第三篇，查看[足迹](screenshots/review-7.jpg) | 记录 3 天、连续 3 天、3 篇，月历三种天气。翻到[上个月](screenshots/previous-7.jpg)为 0 天 0 篇。点 17 日进入[当日的一篇](screenshots/day-7.jpg) |
+| 从[今日书签](screenshots/today-7.jpg)点“散步” | [精确筛选](screenshots/filter-7.jpg)得到两篇，[清除条件](screenshots/cleared-7.jpg)后恢复三篇 |
+| 打开[资料编辑](screenshots/profile-edit-7.jpg)，修改昵称、头像和纸色，开启[本机保存](screenshots/history-7.jpg) | [个人页](screenshots/profile-7.jpg)和[树洞](screenshots/welcome-7.jpg)同步。固定问候[本地试聊](screenshots/model-7.jpg)得到回复，不加入树洞历史。[无效地址](screenshots/validation-7.jpg)在发请求前被拦截 |
+| 关闭日记分享，再打开回信 | [预览可读但发送禁用](screenshots/locked-7.jpg)。应用提示到“我的 → 数据与隐私”调整 |
+| 使用虚构配置测试 Asset Store | [隔离测试结果](screenshots/isolation-7.jpg)显示凭据写入、读取、移除及切换模型后恢复本地聊天和输入框均成功。未向外部服务发请求 |
+| 确认[明文导出](screenshots/export-7.jpg)，在系统选择器保存 TXT | 用独立测试程序通过系统选择器[回读核对](screenshots/readback-7.jpg)，3 篇正文及标签共 192 字符、410 字节。选择器授权的读取操作不包含删除权限，模拟器 Download 目录留有合成样本 `qa-sky-77f9e1.txt` |
+
+测试中模拟器两次记录 `render_service SERVICE_BLOCK`，一次覆盖安装后的启动同时出现 `LIFECYCLE_TIMEOUT`。主线程堆栈显示在等待系统创建绘图窗口（`CreateNodeAndSurface`）。系统恢复后重新启动、读取聊天、邀请换景和暖色调整成功。尚需在 API 20 真机上复测稳定性和动画开销。两款测试包已卸载。未配置个人签名，未进行外部付费服务联调。
+
+### 对应 Git 提交
+
+- `b671785`、`fbab40c` 实现足迹、日期和标签筛选，修复保存后统计更新并增加随对话选景。
+- `653be6a` 移除手动切换栏，接入临时样式、模型配置、会话隔离和凭据存储。
+- `481437a` 增加个人资料、纸色、分享开关与导出。
+- `6a4b304`、`c5ec039` 修正日记背景请求与写作意图的冲突，增加晴空邀请与明确同意。
+
+以下为旧版本记录。第六阶段的手动入口已在第七阶段移除。
+
 ## 2026 年 12 月 19 日 · 第六阶段临时氛围
 
 在 DevEco Studio 6.0.2.670、HarmonyOS 6.0.2 手机模拟器（API 22）上，以单独的包名安装调试版本。截图使用测试日记和本机 Qwen3 4B 的实际回复。没有覆盖原应用。目标和最低兼容版本均为 API 20，尚未配置个人签名或在 API 20 真机上回归。
