@@ -33,7 +33,8 @@ export class CompatibleService {
       try {
         const messages = writing ? [] : (JSON.parse(payload) as ChatRequest).messages;
         const latest = writing ? '' : messages[messages.length - 1].content;
-        return completionResult(response.toString() ?? '', writing, latest);
+        const previous = messages.length > 1 ? messages[messages.length - 2].content : '';
+        return completionResult(response.toString() ?? '', writing, latest, previous);
       } catch {
         throw new Error('返回格式不完整，请检查是否兼容 Chat Completions。');
       }

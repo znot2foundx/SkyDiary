@@ -232,6 +232,31 @@ test('writing results cannot decorate the UI, even when the source asks', async 
   assert.deepEqual(await (await call({ ...excerpt, source: '给我一点阳光' })).json(), { reply: '一盏灯' });
 });
 
+test('a short yes accepts only the immediately preceding single scene invitation', async t => {
+  const call = await run(t, async messages => {
+    const guide = qwenRequest(messages, 'free_chat');
+    if (guide.format.properties.scene) assert.match(guide.prompt, /选 (sunshine|light_rain|starry_sky)/);
+    return '好呀。';
+  });
+  const answer = async (offer, reply, extra = []) => {
+    const messages = [question, { role: 'assistant', content: offer }, ...extra, { role: 'user', content: reply }];
+    const response = await call({ ...body, messages });
+    assert.equal(response.status, 200);
+    return (await response.json()).uiEffect?.type;
+  };
+  const stars = '我在。要不要一起看星星？';
+  assert.equal(await answer(stars, '好呀！'), 'starry_sky');
+  assert.equal(await answer('我陪你听听雨，好吗？', '可以'), 'light_rain');
+  assert.equal(await answer('要不要一起晒晒太阳？', '行'), 'sunshine');
+  for (const no of ['不用啦', '好呀，不过不用换', '嗯，明天吧', '今天看了星星']) {
+    assert.equal(await answer(stars, no), undefined);
+  }
+  for (const text of ['一起写日记吗？', '一起看星星还是听雨？', '明天要不要一起看星星？', '星星亮着呢。']) {
+    assert.equal(await answer(text, '好呀'), undefined);
+  }
+  assert.equal(await answer(stars, '好呀', [question, { role: 'assistant', content: '一起聊聊吗？' }]), undefined);
+});
+
 test('a contextual effect requires a fresh cue and a supported model choice', async t => {
   const cue = '今天终于通过答辩了，好开心！';
   assert.equal(chatEffect(cue), undefined);

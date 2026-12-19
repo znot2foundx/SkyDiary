@@ -25,12 +25,16 @@ const cases = [
   ['draft', '下班后绕到湖边走了一圈。\n风有点凉，长椅上卧着一只橘猫。'],
   ['polish', '今天我走回去的时候，我在路上看到一片落叶，然后我捡了起来，夹在书里。'],
   ['excerpt', '晚风吹过湖面', '我想接着写，能给一个具体的小问题吗？'],
-  ['letter', '公交车开走了。我本来有点烦，可站台旁的小狗靠着我的鞋睡着了，就等了下一班。']
+  ['letter', '公交车开走了。我本来有点烦，可站台旁的小狗靠着我的鞋睡着了，就等了下一班。'],
+  ['free_chat', '陪我待一会儿吧。', undefined, undefined, 'invite'],
+  ['free_chat', '好呀！', undefined, 'choose', 'accept']
 ];
 
-for (const [scene, source, question, expected] of cases) {
+let invitation = [];
+for (const [scene, source, question, expected, step] of cases) {
   const chat = scene === 'free_chat';
-  const input = chat ? { scene, messages: [{ role: 'user', content: source }] } :
+  const history = step === 'accept' ? invitation : [];
+  const input = chat ? { scene, messages: [...history, { role: 'user', content: source }] } :
     { scene, version: 1, consent: true, source, question };
   const before = Date.now();
   console.log('\n', scene, source, question ?? '');
@@ -42,6 +46,9 @@ for (const [scene, source, question, expected] of cases) {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const { reply, uiEffect, ambient } = await res.json();
     const flags = [];
+    if (step === 'invite') invitation = [...input.messages, { role: 'assistant', content: reply }];
+    if (step === 'accept' && !uiEffect) flags.push('未触发邀请，核对上一句');
+    if (!reply?.trim()) throw new Error('空回复');
     if (expected !== 'choose' && expected !== uiEffect?.type) {
       flags.push('氛围与预期不符');
       process.exitCode = 1;

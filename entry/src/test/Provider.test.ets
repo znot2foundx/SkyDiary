@@ -43,6 +43,14 @@ export default function providerTest() {
       expect(completionResult(completion('{"reply":"嗯","uiEffect":{"type":"script"}}'), false, '改页面')
         .uiEffect === undefined).assertTrue();
     });
+    it('routineMessagesAndRefusalsCannotTriggerProviderSuggestions', 0, () => {
+      const raw = completion('{"reply":"我在","uiEffect":{"type":"starry_sky"}}');
+      expect(completionResult(raw, false, '好呀', '要不要一起听雨？').uiEffect?.type).assertEqual('light_rain');
+      expect(completionResult(raw, false, '好呀', '一起聊聊吗？').uiEffect === undefined).assertTrue();
+      for (const text of ['晚上吃了面', '不要让页面变暗', '我想起了星空', '好难过，睡不着', '不用调背景']) {
+        expect(completionResult(raw, false, text).uiEffect === undefined).assertTrue();
+      }
+    });
     it('incompleteResultsAreRejectedAndErrorsAreReadable', 0, () => {
       let bad = 0;
       for (const raw of ['{}', completion('  '), completion('好').replace('stop', 'length'), completion('答'.repeat(1601))]) {

@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url';
 
 import { conversationPrompt, writingMessages, outputText } from './prompts.mjs';
 import { localModel, modelAvailable, model as MODEL } from './providers.mjs';
-import { chatEffect, isAmbient } from './atmosphere.mjs';
+import { chatEffect, isAmbient, sceneRequest } from './atmosphere.mjs';
 
 class RequestError extends Error {
   constructor(status, code) {
@@ -31,7 +31,7 @@ export function buildMessages(body) {
     rejectUnless(content.length > 0 && content.length <= (role === 'user' ? 600 : 1600) && total <= 2500);
     return { role, content };
   });
-  return [{ role: 'system', content: conversationPrompt(messages.at(-1).content) }, ...messages];
+  return [{ role: 'system', content: conversationPrompt(sceneRequest(messages)) }, ...messages];
 }
 
 async function readChat(req) {
@@ -92,8 +92,9 @@ export function createChatServer(generate = localModel, timeoutMs = 75000, avail
       if (typeof text !== 'string' || !text.trim() || text.length > 1600) {
         throw new RequestError(502, 'invalid_reply');
       }
-      const uiEffect = writing ? undefined : chatEffect(messages.at(-1).content, result?.uiEffect);
-      const ambient = uiEffect && isAmbient(messages.at(-1).content) ? true : undefined;
+      const request = writing ? '' : sceneRequest(messages);
+      const uiEffect = writing ? undefined : chatEffect(request, result?.uiEffect);
+      const ambient = uiEffect && isAmbient(request) ? true : undefined;
       send(res, 200, { reply: text.trim(), uiEffect, ambient });
     } catch (err) {
       if (controller.signal.aborted) send(res, 504, { error: 'timeout' });

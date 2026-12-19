@@ -1,6 +1,17 @@
-// Only the latest turn can invite a change. The model may use the ongoing
-// conversation for nuance, but cannot replay an instruction from history.
+// Only a fresh request or an explicit yes to the immediately preceding
+// invitation can select a specific scene. Never replay older instructions.
 export const scenes = ['sunshine', 'light_rain', 'starry_sky'];
+
+export function sceneRequest(messages) {
+  const last = messages.at(-1)?.content ?? '';
+  const prior = messages.at(-2);
+  if (!/^(?:好|好的|好呀|好啊|好哇|好吧|可以|可以呀|行|行呀|嗯嗯|愿意|想看|想呀)[！!。~～]*$/.test(last) ||
+      prior?.role !== 'assistant') return last;
+  // Match one invitation, not a choice, quoted sentence or unrelated question.
+  const offer = prior.content.match(/(?:^|[。！!，,])\s*(?:要不要|想不想|想|要|我们|我陪你|一起)(?:我陪你|一起)?(?:去湖边)?(看(?:一看|看)?星星|看星空|听听雨|听雨|看细雨|晒晒太阳|晒太阳)(?:吗|么|[，,]?(?:好吗|好不好))?[？?]$/);
+  if (!offer || /还是|或者|[“「『"]|明天|下次/.test(prior.content)) return last;
+  return '请陪我' + offer[1];
+}
 
 export function normalizeEffect(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||

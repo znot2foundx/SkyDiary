@@ -46,7 +46,8 @@ const VOICE: string = '你是晴空，一位简体中文日记笔友。自然、
 const CHAT_GUIDE: string = '回应眼前最具体的一件事，不要说教或强行提问。只输出JSON，reply是正文。' +
   '通常只用reply。如果用户提出画面要求或此刻特别适合一种氛围，可附uiEffect对象，' +
   'type只允许sunshine暖阳、light_rain细雨、starry_sky星夜、reset复位。' +
-  'duration为5到30秒，intensity为0到1。对方拒绝时不用，不能把难过直接变成阴雨。不要在回复里解释参数。';
+  'duration为5到30秒，intensity为0到1。对方拒绝时不用，不能把难过直接变成阴雨。不要在回复里解释参数。' +
+  '对方只想找个伴时，可以先邀请一起看星星、听雨或晒太阳。提问时不要附加画面，等收到明确同意。';
 
 function writingGuide(scene: string): string {
   switch (scene) {
@@ -85,7 +86,7 @@ export function providerFailure(code: number): string {
 }
 
 // Read only message.content, never a provider error page, tool call or script.
-export function completionResult(raw: string, writing: boolean, latest: string): ChatResult {
+export function completionResult(raw: string, writing: boolean, latest: string, previous: string = ''): ChatResult {
   const data = JSON.parse(raw) as CompletionResponse;
   const first = data?.choices?.[0];
   const value = first?.message?.content;
@@ -99,11 +100,22 @@ export function completionResult(raw: string, writing: boolean, latest: string):
   }
   const result = readChatResponse(text);
   if (!result.uiEffect) return result;
-  if (/不要换|不用换|别换|不想|不需要|别改|不喜欢|翻译|造句|[“「『"]/.test(latest)) return { reply: result.reply };
-  const explicit = /背景|氛围|页面|画面|色调|帮我换|想看|让我看|看看星|来点|来一|想听|恢复|关掉|复位|取消特效/.test(latest);
+  if (/^(?:好|好的|好呀|好啊|好哇|好吧|可以|可以呀|行|行呀|嗯嗯|愿意|想看|想呀)[！!。~～]*$/.test(latest)) {
+    const offer = previous.match(/(?:^|[。！!，,])\s*(?:要不要|想不想|想|要|我们|我陪你|一起)(?:我陪你|一起)?(?:去湖边)?(看(?:一看|看)?星星|看星空|听听雨|听雨|看细雨|晒晒太阳|晒太阳)(?:吗|么|[，,]?(?:好吗|好不好))?[？?]$/);
+    if (!offer || /还是|或者|[“「『"]|明天|下次/.test(previous)) return { reply: result.reply };
+    const scene = offer[1].includes('星') ? STARRY_SKY : (offer[1].includes('雨') ? LIGHT_RAIN : SUNSHINE);
+    return { reply: result.reply, uiEffect: new Atmosphere(scene) };
+  }
+  if (/不要|不用|别|不想|不需要|不必|不喜欢|翻译|造句|预报|明天|想起|[“「『"]/.test(latest)) return { reply: result.reply };
+  const explicit = /背景|氛围|页面|画面|色调|稿纸|纸张|编辑器|帮我换|想看|让我看|看看星|来点|来一|想听|恢复|关掉|复位|取消特效/.test(latest);
   const effect = result.uiEffect;
   if (effect.type === RESET && !/恢复|关掉|关闭|复位|取消/.test(latest)) return { reply: result.reply };
   if (!explicit) {
+    // A model suggestion alone is not enough to decorate a routine reply.
+    if (/怎么办|建议|日记|先听|难过|崩溃|危险|自杀|[？?]/.test(latest) ||
+      !/好开心|太开心|开心极了|幸福|暖|好消息|松了|终于|如释重负|安心|宁静|静悄悄|安静|睡不着|晚安|夜深了|雨声|放松|静一静/.test(latest)) {
+      return { reply: result.reply };
+    }
     if (effect.type === LIGHT_RAIN && !latest.includes('雨')) return { reply: result.reply };
     if (effect.type !== SUNSHINE && effect.type !== STARRY_SKY && effect.type !== LIGHT_RAIN) return { reply: result.reply };
     return { reply: result.reply, ambient: true, uiEffect: new Atmosphere(effect.type, 12, 0.48) };

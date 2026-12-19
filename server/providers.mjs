@@ -1,7 +1,7 @@
-// Only the local adapter is wired to the application. The HTTPS adapter is for
-// a future explicitly authorized provider. No credentials are read at startup.
+// The relay only uses Ollama. User-configured HTTPS requests go directly
+// from the device to the selected provider, never through this process.
 import { echoesUser, withExamples } from './prompts.mjs';
-import { scenes, sceneInstruction } from './atmosphere.mjs';
+import { scenes, sceneInstruction, sceneRequest } from './atmosphere.mjs';
 export const model = process.env.SKY_MODEL?.trim() || 'qwen:4b';
 
 export async function modelAvailable() {
@@ -24,7 +24,7 @@ function options(scene) {
 // ChatML format with a constrained JSON reply, escaping reserved delimiters.
 export function qwenRequest(messages, scene) {
   const draft = scene === 'draft';
-  const guide = scene === 'free_chat' ? sceneInstruction(messages.at(-1)?.content ?? '') : '';
+  const guide = scene === 'free_chat' ? sceneInstruction(sceneRequest(messages)) : '';
   const instruction = draft ? '请分别把短标题写进 title，第一人称正文写进 reply。不要在正文重复标题。' :
     '只返回一个 JSON 对象，reply 字段是可以直接发给用户的中文正文。';
   const lines = messages.map(({ role, content }) => {
