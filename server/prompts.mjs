@@ -1,3 +1,5 @@
+import { visualRequest } from './atmosphere.mjs';
+
 // 文案与接口解耦，便于在同一组样例上比较提示词和模型。
 const voice = [
   '你叫晴空，是日记里的 AI 笔友。用简体中文，说“你”，语气松弛、具体、克制。',
@@ -8,7 +10,9 @@ const voice = [
 
 export function conversationPrompt(last) {
   let direction = '像朋友之间回一条消息。问什么就答什么。对方分享一件小事时，回应其中已有的一个细节即可，不要强行提问或给建议。';
-  if (/先听|听我|别问|不想听建议|不用建议|只想说|不想说/.test(last)) {
+  if (visualRequest(last)) {
+    direction = '这是一句想改变眼前画面的请求。轻声回应对方想看的画面。即使提到日记也不要帮忙起笔。';
+  } else if (/先听|听我|别问|不想听建议|不用建议|只想说|不想说/.test(last)) {
     direction = '现在只陪着听，不给建议，不问问题。用短短一句给对方留出说话的空间。';
   } else if (/日记|开头|怎么写|灵感|起笔/.test(last)) {
     direction = '给一个可以直接动笔的半句开头，用省略号结尾。只给留白的句式，如“今天，有一件小事我想记下来，那就是……”。不填具体人、物或事件，不要罗列写作技巧。';

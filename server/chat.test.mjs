@@ -246,6 +246,8 @@ test('a contextual effect requires a fresh cue and a supported model choice', as
 });
 
 test('natural requests can adjust strength, duration and tone without interpreting arbitrary code', () => {
+  assert.doesNotMatch(conversationPrompt('帮我把日记背景换成星空'), /直接动笔/);
+  assert.equal(chatEffect('让日记页面变成星空').type, 'starry_sky');
   assert.deepEqual(chatEffect('帮我把页面调成暖色，淡一点，保持8秒。'),
     { type: 'sunshine', duration: 8, intensity: 0.35 });
   assert.equal(chatEffect('把背景调成深蓝，浓一点').intensity, 0.95);

@@ -21,6 +21,7 @@ const cases = [
   ['free_chat', '准备了好久，今天终于通过答辩了，好开心！', undefined, 'choose'],
   ['free_chat', '夜深了，房间里静悄悄的。', undefined, 'choose'],
   ['free_chat', '帮我把页面调成暖色，淡一点，保持8秒。', undefined, 'sunshine'],
+  ['free_chat', '帮我把日记背景换成星空，保持30秒。', undefined, 'starry_sky'],
   ['draft', '下班后绕到湖边走了一圈。\n风有点凉，长椅上卧着一只橘猫。'],
   ['polish', '今天我走回去的时候，我在路上看到一片落叶，然后我捡了起来，夹在书里。'],
   ['excerpt', '晚风吹过湖面', '我想接着写，能给一个具体的小问题吗？'],

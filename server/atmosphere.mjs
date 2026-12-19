@@ -39,6 +39,11 @@ export function isAmbient(text) {
   return intent(text) === 'ambient';
 }
 
+export function visualRequest(text) {
+  const choice = intent(text);
+  return !!choice && choice !== 'ambient';
+}
+
 // Qwen chooses a scene for an open invitation. The host owns all numeric
 // defaults, and a clear user choice takes precedence over a model guess.
 export function sceneInstruction(text) {
