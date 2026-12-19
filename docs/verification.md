@@ -1,5 +1,54 @@
 # 晴空日记 · 开发与测试记录
 
+## 2026 年 12 月 19 日 · 第八阶段
+
+在 DevEco Studio 6.0.2.670、编译 SDK 6.0.2.130 和 API 22 手机模拟器上验证。Stage 工程最低及目标 API 均为 20。界面与故障测试采用独立包名，测试后已卸载。原应用及其日记保留。正式调试包 `com.skyjournal.qingkong` 构建通过，未配置个人签名。
+
+![今日实况、进入树洞、换成雪景、再淡一点](stage8.jpg)
+
+### 功能与弱网
+
+| 操作 | 结果 |
+| --- | --- |
+| 模拟器连接 Open-Meteo，选择福州 | [今日](screenshots/rain-8.jpg)显示 14°C 毛毛雨，进入[树洞](screenshots/chat-8.jpg)仍为同一片雨中湖景。状态栏、底部手势条和[软键盘](screenshots/keyboard-8.jpg)避开主要控件 |
+| 在树洞发送“想看雪，保持30秒。”，再发“再淡一点。” | [初次飘雪](screenshots/snow-8.jpg)后，[仍是雪景，颜色变淡](screenshots/soft-8.jpg)，保留原时长重新计时。试用[雷雨](screenshots/storm-8.jpg)后可[回到实况](screenshots/reset-8.jpg)。无样式选择栏，不修改日记中的天气 |
+| 在隔离构建中注入天气数据，改变天气代码与昼夜 | [晴](screenshots/fixture-sun-8.jpg)、[云](screenshots/fixture-cloud-8.jpg)、[雾](screenshots/fixture-fog-8.jpg)、[雪](screenshots/fixture-snow-8.jpg)、[白天雷雨](screenshots/fixture-storm-8.jpg)、[夜间雷雨](screenshots/fixture-night-storm-8.jpg)和[树洞雷雨](screenshots/fixture-storm-chat-8.jpg)按输入展示。下图为模拟输入，城市温度仅作测试 |
+| 有缓存时模拟天气超时，再刷新 | [保留上次天气和日期](screenshots/cache-8.jpg)。另在单测中先后返回不完整内容、正常结果及旧城市的迟到结果，确认新城市数据不会被覆盖 |
+| 暂时断开本项目 HDC 反向端口，再恢复并点重试 | [原问题保留](screenshots/retry-8.jpg)，恢复后[收到真实 Qwen3 回复并起雾](screenshots/recovered-8.jpg)。此项验证连接中断，未模拟运营商丢包 |
+| 从[我的](screenshots/profile-8.jpg)进入[试聊与 API 配置](screenshots/model-8.jpg) | 官方快捷入口仅预填地址和模型。密钥由用户输入，改地址时清空。默认不记住外部配置 |
+
+![隔离测试包注入晴天、雾、雪、夜间雷雨](weather8.jpg)
+
+### 接口和自动化测试
+
+| 项目 | 结果 | 范围 |
+| --- | --- | --- |
+| [工程验证](../tools/verify.ps1) | Hypium 56/56，Node 24/24，Hvigor 构建通过 | 包含[天气与慢响应](../entry/src/test/Weather.test.ets)、[连续调整与边界](../entry/src/test/Atmosphere.test.ets)、[兼容接口](../entry/src/test/Provider.test.ets)和[聊天中转](../server/chat.test.mjs)。与以下真实请求分开统计 |
+| [本机模型评测](../server/evaluate.mjs) | 最后一轮 26 次真实请求 | Qwen3 4B 接收合成短句、连续两轮邀请与同意、雪景与微调、写作素材等。对照原文复核[生成结果](ai.md)，接口成功不保证文字忠实 |
+| 开发机访问 DeepSeek 官方 HTTPS 服务 | 模型查询成功，3 次聊天均为 HTTP 200，结束原因为 `stop` | 使用官方列表中的 `deepseek-flash`，采用与应用相同的提示词和请求字段。仅发送固定问候、20 秒雪景、再淡一点，分别报告 258、293、284 个 token。未发送个人日记 |
+| 模拟器运行 [CompatibleService](../entry/src/main/ets/service/CompatibleService.ets) | 独立 HTTPS 测试服务覆盖 9 种情形 | 成功、401、429、拒绝 307 重定向、503、截断 JSON、超时、取消、恢复。虚构凭据，传输超时缩短至 2.8 秒。测试证书只在独立构建中信任，未更改系统信任库。正式工程连接与传输超时分别为 6 秒和 75 秒 |
+
+### 动画与适配
+
+[动态层](../entry/src/main/ets/components/AtmosphereLayer.ets)在尺寸或场景变化时绘制，循环运动交给 ArkUI 处理。对同一画面前后两次 1320 × 2856 截屏，裁取全宽、纵坐标 740 至 1599 的同一区域，统计灰度差大于 12 的像素。以下为原始图的比较，归档的 JPEG 已缩小。
+
+| 对照 | 变化像素 |
+| --- | ---: |
+| [实况雨丝](screenshots/rain-8.jpg)与[后续画面](screenshots/rain-move-8.jpg) | 9809 |
+| [注入雪景](screenshots/fixture-snow-8.jpg)与[后续画面](screenshots/fixture-snow-move-8.jpg) | 3835 |
+| [变淡后的雪](screenshots/soft-8.jpg)与[后续画面](screenshots/soft-move-8.jpg) | 5313 |
+| 启用[减少动态效果](screenshots/reduced-8.jpg)后分别比较[今日](screenshots/static-8.jpg)与[树洞](screenshots/static-chat-8.jpg)各自前后画面 | 均为 0 |
+
+差值只表明画面是否变化。雷雨树洞进程一次采样的 PSS 为 74093 KB，CPU 为 0.07%。合成器帧率查询仅返回零值，无法据此评估帧率、长帧和功耗。未接入 API 20 真机，设备直连生产接口、物理设备上的键盘与挖孔屏、移动弱网及长时间动画仍需按[后续计划](roadmap.md)验收。
+
+### 对应 Git 提交
+
+- `31fe8c7` 细分昼夜天气插画，处理刷新失败和旧响应。
+- `b9c043c` 扩充临时场景与连续调整，修正倒计时。
+- `d21c9d6` 接入 DeepSeek 快捷配置和异常提示。
+- `7ab2d28` 首页与树洞共用动态湖景，适配系统安全区。
+- `62d7880` 加强拒绝换景的处理，调整回信提示词和评测项。
+
 ## 2026 年 12 月 19 日 · 第七阶段
 
 使用 DevEco Studio 6.0.2.670、编译 SDK 6.0.2.130、API 22 手机模拟器和本地 Qwen3 4B。Stage 工程目标与最低兼容 API 为 20。用独立包名做界面验证，另用隔离测试程序验证安全存储和导出内容。日记、对话和外部配置均为测试素材，未使用真实 API Key。未覆盖原应用。
