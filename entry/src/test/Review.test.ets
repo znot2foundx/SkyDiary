@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { Diary } from '../main/ets/model/Diary';
 import { JournalFilter, reviewStats } from '../main/ets/model/Review';
+import { exportText } from '../main/ets/model/Export';
 
 function entry(date: string, tags: string[] = [], weather: string = ''): Diary {
   const row = new Diary();
@@ -39,6 +40,17 @@ export default function reviewTest() {
       expect(stats.tags[1].count).assertEqual(1);
       expect(stats.counts[stats.skies.indexOf('雨')]).assertEqual(1);
       expect(stats.counts[stats.skies.indexOf('未记录')]).assertEqual(1);
+    });
+    it('readingCopyOmitsPrivateMetadataAndLetters', 0, () => {
+      const row = entry('2026-05-21', ['校园'], '雨');
+      row.content = '在湖边听雨。';
+      row.letter = '不应导出的回信';
+      row.id = 96725;
+      const result = exportText([row]);
+      expect(result.includes('在湖边听雨。')).assertTrue();
+      expect(result.includes('#校园')).assertTrue();
+      expect(result.includes(row.letter)).assertFalse();
+      expect(result.includes('96725')).assertFalse();
     });
     it('exactTagAndDateAreIndependent', 0, () => {
       const row = entry('2026-02-01', ['旅行计划']);

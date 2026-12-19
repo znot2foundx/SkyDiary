@@ -4,16 +4,41 @@ import { ChatService } from '../service/ChatService';
 import { WeatherViewModel } from '../viewmodel/WeatherViewModel';
 import { ChatViewModel } from '../viewmodel/ChatViewModel';
 import { HistoryChoice } from '../components/HistoryChoice';
+import { ProfileCard } from '../components/ProfileCard';
+import { PersonalViewModel } from '../viewmodel/PersonalViewModel';
+import { exportJournal } from '../service/ExportService';
+import { Diary } from '../model/Diary';
+import { notice } from '../utils/Notice';
 
 @ComponentV2
 export struct MyPage {
   @Require @Param weather: WeatherViewModel;
   @Require @Param atmosphere: AtmosphereViewModel;
   @Require @Param chat: ChatViewModel;
+  @Require @Param personal: PersonalViewModel;
+  @Require @Param entries: Diary[];
+  @Local exporting: boolean = false;
   @Event model: () => void = () => {};
   @Event cities: () => void = () => {};
   @Local checking: boolean = false;
   @Local profile: string = '检查本地服务不发送日记和聊天。';
+
+  private confirmExport(): void {
+    const ui = this.getUIContext();
+    const context = ui.getHostContext();
+    if (!context || this.exporting || !this.entries.length) return;
+    ui.showAlertDialog({
+      title: '导出 ' + this.entries.length + ' 篇日记？',
+      message: '将生成未加密的 TXT 文件，含日期、天气、标签、标题和正文。不含聊天、回信、草稿或密钥。请妥善选择保存位置。',
+      primaryButton: { value: '取消', action: () => {} },
+      secondaryButton: { value: '选择位置', action: async () => {
+        this.exporting = true;
+        const message = await exportJournal(context, this.entries);
+        this.exporting = false;
+        notice(ui, message);
+      } }
+    });
+  }
 
   private async checkModel(): Promise<void> {
     if (this.checking) return;
@@ -31,13 +56,7 @@ export struct MyPage {
     Scroll() {
       Column({ space: 18 }) {
         Text('我的').fontSize(26).fontWeight(FontWeight.Bold).fontColor(Theme.ink)
-        Row({ space: 14 }) {
-          Image($r('app.media.app_icon')).width(54).height(54).borderRadius(17)
-          Column({ space: 4 }) {
-            Text('晴空日记').fontSize(20).fontWeight(FontWeight.Bold).fontColor(Theme.ink)
-            Text('把天气和故事留在同一页。').fontSize(14).fontColor(Theme.soft)
-          }.alignItems(HorizontalAlign.Start)
-        }.padding({ top: 14, bottom: 14 })
+        ProfileCard({ vm: this.personal })
         Row({ space: 12 }) {
           Image($r('app.media.ic_place')).width(22).height(22).colorFilter(Theme.tint(Theme.accent))
           Text('天气城市').fontSize(16).fontColor(Theme.ink)
@@ -106,6 +125,19 @@ export struct MyPage {
             Image($r('app.media.ic_lock')).width(20).height(20).colorFilter(Theme.tint(Theme.accent))
             Text('数据与隐私').fontSize(17).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
           }
+          Row() {
+            Text('允许确认后分享日记').fontSize(15).fontColor(Theme.ink)
+            Blank()
+            Toggle({ type: ToggleType.Switch, isOn: this.personal.shareWriting })
+              .selectedColor(Theme.accent).accessibilityText('允许确认后分享日记')
+              .onChange((value: boolean) => this.personal.update(this.personal.nickname, this.personal.avatar,
+                this.personal.theme, value))
+          }.width('100%')
+          Text('关闭后禁止发送日记摘录、润色和回信请求。自由聊天与聊天整理成稿仍可用。')
+            .fontColor(Theme.soft).fontSize(14).lineHeight(22)
+          Button(this.exporting ? '正在导出…' : '导出日记为 TXT').fontSize(14).height(38)
+            .fontColor(Theme.accent).backgroundColor(Theme.mint).enabled(!this.exporting && this.entries.length > 0)
+            .onClick(() => this.confirmExport())
           Text('日记保存在这台设备的加密数据库中。清除应用数据或卸载应用会删除本地日记。')
             .fontColor(Theme.soft).fontSize(14).lineHeight(24)
           Divider().color(Theme.line)
@@ -119,6 +151,7 @@ export struct MyPage {
             .fontColor(Theme.soft).fontSize(14).lineHeight(24)
         }.padding(19).width('100%').backgroundColor(Theme.white).borderRadius(Theme.corner)
         .alignItems(HorizontalAlign.Start)
+        Text('晴空日记  ·  1.0.0').fontColor(Theme.faint).fontSize(12).alignSelf(ItemAlign.Center)
       }.width('100%').padding(Theme.edge).alignItems(HorizontalAlign.Start)
     }.width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off)
   }

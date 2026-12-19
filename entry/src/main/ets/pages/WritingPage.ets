@@ -15,6 +15,7 @@ export struct WritingPage {
   @Require @Param args: WritingArgs;
   @Require @Param diary: DiaryViewModel;
   @Require @Param chat: ChatViewModel;
+  @Require @Param sharing: boolean;
   private recipient?: ProviderConfig;
   @Require @Param stack: NavPathStack;
   @Param weather: string = '';
@@ -44,7 +45,7 @@ export struct WritingPage {
 
   @Computed
   get ready(): boolean {
-    return !!this.material.trim() && this.material.length <= MAX_SOURCE &&
+    return (this.sharing || this.args.scene === 'draft') && !!this.material.trim() && this.material.length <= MAX_SOURCE &&
       (this.args.scene !== 'excerpt' || !!this.question.trim());
   }
 
@@ -150,9 +151,14 @@ export struct WritingPage {
         Image($r('app.media.ic_lock')).height(17).width(17).colorFilter(Theme.tint(Theme.accent))
         Text('仅这一次').fontColor(Theme.accent).fontSize(15).fontWeight(FontWeight.Medium)
       }
-      Text('确认后，只将下方文字' + (this.args.scene === 'excerpt' ? '和问题' : '') +
-        '发送给' + (this.chat.receiver || '相连电脑上的本地 AI') + '。不会写入树洞聊天记录。')
-        .fontColor(Theme.soft).fontSize(14).lineHeight(23)
+      if (!this.sharing && this.args.scene !== 'draft') {
+        Text('已禁止分享日记内容。若要使用，请在“我的 → 数据与隐私”中开启。')
+          .fontColor(Theme.red).fontSize(14).lineHeight(23)
+      } else {
+        Text('确认后，只将下方文字' + (this.args.scene === 'excerpt' ? '和问题' : '') +
+          '发送给' + (this.chat.receiver || '相连电脑上的本地 AI') + '。不会写入树洞聊天记录。')
+          .fontColor(Theme.soft).fontSize(14).lineHeight(23)
+      }
     }.width('100%').padding(17).alignItems(HorizontalAlign.Start).backgroundColor(Theme.mint).borderRadius(18)
     Row() {
       Text('本次分享').fontSize(16).fontWeight(FontWeight.Medium).fontColor(Theme.ink)

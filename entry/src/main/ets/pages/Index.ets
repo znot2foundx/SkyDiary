@@ -2,6 +2,7 @@ import { Theme } from '../constants/Theme';
 import { DiaryViewModel } from '../viewmodel/DiaryViewModel';
 import { WeatherViewModel } from '../viewmodel/WeatherViewModel';
 import { ChatViewModel } from '../viewmodel/ChatViewModel';
+import { PersonalViewModel } from '../viewmodel/PersonalViewModel';
 import { EditorArgs } from '../model/Diary';
 import { JournalFilter } from '../model/Review';
 import { TopBar } from '../components/Common';
@@ -33,6 +34,7 @@ struct Index {
   @Local vm: DiaryViewModel = new DiaryViewModel();
   @Local weather: WeatherViewModel = new WeatherViewModel();
   @Local chat: ChatViewModel = new ChatViewModel();
+  @Local personal: PersonalViewModel = new PersonalViewModel();
   private stack: NavPathStack = new NavPathStack();
   private clockId: number = -1;
 
@@ -43,6 +45,7 @@ struct Index {
       this.vm.load(context);
       this.weather.init(context);
       this.chat.init(context);
+      this.personal.init(context);
     }
   }
 
@@ -113,7 +116,8 @@ struct Index {
   @Builder
   destination(name: string, param: Object) {
     if (name === 'edit') {
-      DiaryEditor({ args: param as EditorArgs, vm: this.vm, stack: this.stack, atmosphere: this.chat.atmosphere })
+      DiaryEditor({ args: param as EditorArgs, vm: this.vm, stack: this.stack, atmosphere: this.chat.atmosphere,
+        paper: this.personal.paper })
     } else if (name === 'filtered') {
       NavDestination() {
         Column() {
@@ -125,7 +129,7 @@ struct Index {
               create: () => this.write((param as JournalFilter).date || dayKey()),
               open: (id: number) => this.stack.pushPathByName('detail', id) })
           }.layoutWeight(1)
-        }.width('100%').height('100%').backgroundColor(Theme.paper)
+        }.width('100%').height('100%').backgroundColor(this.personal.paper)
       }.hideTitleBar(true)
     } else if (name === 'detail') {
       DiaryDetail({ diaryId: param as number, vm: this.vm, stack: this.stack })
@@ -140,7 +144,8 @@ struct Index {
     } else if (name === 'model') {
       ModelPage({ chat: this.chat, stack: this.stack })
     } else if (name === 'writing') {
-      WritingPage({ args: param as WritingArgs, diary: this.vm, chat: this.chat, stack: this.stack, weather: this.weather.snapshot() })
+      WritingPage({ args: param as WritingArgs, diary: this.vm, chat: this.chat, stack: this.stack,
+        sharing: this.personal.shareWriting, weather: this.weather.snapshot() })
     }
   }
 
@@ -213,6 +218,7 @@ struct Index {
                     date: (date: string) => this.stack.pushPathByName('filtered', new JournalFilter('', date)) })
                 } else {
                   MyPage({ weather: this.weather, atmosphere: this.chat.atmosphere, chat: this.chat,
+                    personal: this.personal, entries: this.vm.entries,
                     model: () => this.stack.pushPathByName('model', 0),
                     cities: () => this.stack.pushPathByName('cities', 0) })
                 }
@@ -229,7 +235,7 @@ struct Index {
             }
           }.width('100%').height('100%')
         }
-      }.width('100%').height('100%').justifyContent(FlexAlign.Center).backgroundColor(Theme.paper)
+      }.width('100%').height('100%').justifyContent(FlexAlign.Center).backgroundColor(this.personal.paper)
     }.hideTitleBar(true).mode(NavigationMode.Stack).navDestination(this.destination)
     .onNavBarStateChange((visible: boolean) => this.rootVisible = visible)
   }

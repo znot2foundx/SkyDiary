@@ -12,6 +12,7 @@ import { notice } from '../utils/Notice';
 
 @ComponentV2
 export struct DiaryEditor {
+  @Param paper: string = Theme.paper;
   @Require @Param atmosphere: AtmosphereViewModel;
   @Require @Param vm: DiaryViewModel;
   @Require @Param args: EditorArgs;
@@ -391,7 +392,7 @@ export struct DiaryEditor {
             .borderRadius({ topLeft: 23, topRight: 23 }).enabled(!!this.content.trim() && !this.closing)
           }
         }.width('100%').height('100%')
-      }.width('100%').height('100%').backgroundColor(Theme.paper)
+      }.width('100%').height('100%').backgroundColor(this.paper)
     }.hideTitleBar(true).onWillShow(() => {
       this.visible = true;
     }).onWillHide(() => {
