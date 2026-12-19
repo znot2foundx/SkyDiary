@@ -1,6 +1,6 @@
 import { ChatRequest, ChatMessage, ChatResult, readChatResponse } from './Chat';
 import { WritingRequest } from './Writing';
-import { Atmosphere, LIGHT_RAIN, RESET, STARRY_SKY, SUNSHINE } from './Atmosphere';
+import { Atmosphere, LIGHT_RAIN, RESET, STARRY_SKY, SUNSHINE, SNOWFALL, THUNDERSTORM, MIST, explicitScene, adjustment } from './Atmosphere';
 
 export const TRIAL_MESSAGE: string = '请用一句中文问候我。';
 
@@ -26,11 +26,16 @@ export class ProviderConfig {
   }
 }
 
+interface ThinkingMode {
+  type: string;
+}
+
 interface CompletionBody {
   model: string;
   messages: ChatMessage[];
   stream: boolean;
   max_tokens: number;
+  thinking?: ThinkingMode;
 }
 
 interface Choice {
@@ -42,12 +47,13 @@ interface CompletionResponse {
   choices: Choice[];
 }
 
-const VOICE: string = '你是晴空，一位简体中文日记笔友。自然、简短，不杜撰用户的动作、经历或感受。';
-const CHAT_GUIDE: string = '回应眼前最具体的一件事，不要说教或强行提问。只输出JSON，reply是正文。' +
-  '通常只用reply。如果用户提出画面要求或此刻特别适合一种氛围，可附uiEffect对象，' +
-  'type只允许sunshine暖阳、light_rain细雨、starry_sky星夜、reset复位。' +
-  'duration为5到30秒，intensity为0到1。对方拒绝时不用，不能把难过直接变成阴雨。不要在回复里解释参数。' +
-  '对方只想找个伴时，可以先邀请一起看星星、听雨或晒太阳。提问时不要附加画面，等收到明确同意。';
+const VOICE: string = '你叫晴空，是陪人写日记的 AI 笔友。说自然简短的中文，像给朋友回消息。不杜撰经历、动作或感受。';
+const CHAT_GUIDE: string = '回应对方最在意的细节。想被倾听时不追问，遇到挫折先接住那份落差，不说教，不用套话。' +
+  '只输出 JSON 对象，reply 为一两句正文。日常聊天通常只有 reply。画面请求优先于写作提示。' +
+  '仅在明确要求或此刻很适合时附 uiEffect 对象，type 可用 sunshine 暖阳、light_rain 细雨、starry_sky 星夜、' +
+  'snowfall 雪景、mist 雾、thunderstorm 雷雨、reset 复位。雷雨必须明确提出。duration 为 5 至 30 秒，intensity 为 0 至 1。' +
+  '“再淡一点”“再浓一点”是沿用刚才的画面，只需答应，不选新场景。不要解释参数，不承诺声音或永久改变。' +
+  '天气事实、拒绝或负面情绪不触发。想找个伴时可以先邀请一起看星星、听雨或晒太阳，等对方答应再换景。';
 
 function writingGuide(scene: string): string {
   switch (scene) {
@@ -59,7 +65,7 @@ function writingGuide(scene: string): string {
   }
 }
 
-export function completionBody(model: string, payload: string, writing: boolean): string {
+export function completionBody(model: string, payload: string, writing: boolean, official: boolean = false): string {
   let messages: ChatMessage[] = [];
   if (writing) {
     const input = JSON.parse(payload) as WritingRequest;
@@ -73,11 +79,14 @@ export function completionBody(model: string, payload: string, writing: boolean)
     for (const row of chat.messages) messages.push({ role: row.role, content: row.content });
   }
   const body: CompletionBody = { model: model, messages: messages, stream: false, max_tokens: writing ? 1800 : 350 };
+  if (official && (model.startsWith('deepseek-v4-') || model === 'deepseek-flash')) body.thinking = { type: 'disabled' };
   return JSON.stringify(body);
 }
 
 export function providerFailure(code: number): string {
   if (code === 401 || code === 403) return '鉴权失败，请检查 API Key 和模型权限。';
+  if (code === 402) return '服务账户余额不足，请核对用量或切回本地。';
+  if (code === 408 || code === 504) return '等待模型超时，文字已保留。请稍后再试。';
   if (code === 429) return '请求频繁或额度不足，请稍后再试。';
   if (code >= 300 && code < 400) return '已拒绝重定向，请核对 HTTPS 地址。';
   if (code === 404) return '没有找到接口或模型，请核对根地址与名称。';
@@ -94,21 +103,33 @@ export function completionResult(raw: string, writing: boolean, latest: string, 
     throw new Error('回复无效');
   }
   const text = value.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, '').replace(/\s*\x60\x60\x60$/, '');
+  const request = writing ? '' : explicitScene(latest);
+  const seconds = latest.match(/(\d{1,4})\s*秒/);
+  const strength = /淡一?点|柔和|浅一些/.test(latest) ? 0.35 : (/浓一?点|强一点/.test(latest) ? 0.95 : undefined);
   if (writing || !text.startsWith('{')) {
     if (text.length > 1600 || !text) throw new Error('回复无效');
-    return { reply: text };
+    return { reply: text, uiEffect: request ? new Atmosphere(request,
+      seconds ? Math.max(5, Math.min(30, Number(seconds[1]))) : 15, strength ?? 0.7) : undefined };
   }
   const result = readChatResponse(text);
+  if (adjustment(latest)) return { reply: result.reply };
+  if (request) {
+    const duration = seconds ? Math.max(5, Math.min(30, Number(seconds[1]))) : result.uiEffect?.duration;
+    return { reply: result.reply, uiEffect: new Atmosphere(request, duration, strength ?? result.uiEffect?.intensity) };
+  }
   if (!result.uiEffect) return result;
   if (/^(?:好|好的|好呀|好啊|好哇|好吧|可以|可以呀|行|行呀|嗯嗯|愿意|想看|想呀)[！!。~～]*$/.test(latest)) {
-    const offer = previous.match(/(?:^|[。！!，,])\s*(?:要不要|想不想|想|要|我们|我陪你|一起)(?:我陪你|一起)?(?:去湖边)?(看(?:一看|看)?星星|看星空|听听雨|听雨|看细雨|晒晒太阳|晒太阳)(?:吗|么|[，,]?(?:好吗|好不好))?[？?]$/);
+    const offer = previous.match(/(?:^|[。！!，,])\s*(?:要不要|想不想|想|要|我们|我陪你|一起)(?:我陪你|一起)?(?:去湖边)?(看(?:一看|看)?星星|看星空|听听雨|听雨|看细雨|看雪|看看雪|看雪花|晒晒太阳|晒太阳)(?:吗|么|[，,]?(?:好吗|好不好))?[？?]$/);
     if (!offer || /还是|或者|[“「『"]|明天|下次/.test(previous)) return { reply: result.reply };
-    const scene = offer[1].includes('星') ? STARRY_SKY : (offer[1].includes('雨') ? LIGHT_RAIN : SUNSHINE);
+    const scene = offer[1].includes('雪') ? SNOWFALL : (offer[1].includes('星') ? STARRY_SKY :
+      (offer[1].includes('雨') ? LIGHT_RAIN : SUNSHINE));
     return { reply: result.reply, uiEffect: new Atmosphere(scene) };
   }
   if (/不要|不用|别|不想|不需要|不必|不喜欢|翻译|造句|预报|明天|想起|[“「『"]/.test(latest)) return { reply: result.reply };
   const explicit = /背景|氛围|页面|画面|色调|稿纸|纸张|编辑器|帮我换|想看|让我看|看看星|来点|来一|想听|恢复|关掉|复位|取消特效/.test(latest);
   const effect = result.uiEffect;
+  if (effect.type === THUNDERSTORM || (effect.type === SNOWFALL && !latest.includes('雪')) ||
+    (effect.type === MIST && !latest.includes('雾'))) return { reply: result.reply };
   if (effect.type === RESET && !/恢复|关掉|关闭|复位|取消/.test(latest)) return { reply: result.reply };
   if (!explicit) {
     // A model suggestion alone is not enough to decorate a routine reply.

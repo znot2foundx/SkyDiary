@@ -51,6 +51,19 @@ export default function providerTest() {
         expect(completionResult(raw, false, text).uiEffect === undefined).assertTrue();
       }
     });
+    it('deepSeekAndPlainTextWeatherRequests', 0, () => {
+      const payload = chatPayload([], TRIAL_MESSAGE);
+      expect(completionBody('deepseek-flash', payload, false, true).includes('"thinking"')).assertTrue();
+      expect(completionBody('deepseek-flash', payload, false).includes('"thinking"')).assertFalse();
+      expect(completionResult(completion('好呀'), false, '我想看雪').uiEffect?.type).assertEqual('snowfall');
+      const raw = completion('{"reply":"好呀","uiEffect":{"type":"thunderstorm"}}');
+      expect(completionResult(raw, false, '再淡一点').uiEffect === undefined).assertTrue();
+      expect(completionResult(raw, false, '换个背景吧').uiEffect === undefined).assertTrue();
+      expect(completionResult(raw, false, '我想看雷雨').uiEffect?.type).assertEqual('thunderstorm');
+      expect(completionResult(raw, false, '换成薄雾').uiEffect?.type).assertEqual('mist');
+      expect(providerFailure(402).includes('余额')).assertTrue();
+      expect(providerFailure(504).includes('超时')).assertTrue();
+    });
     it('incompleteResultsAreRejectedAndErrorsAreReadable', 0, () => {
       let bad = 0;
       for (const raw of ['{}', completion('  '), completion('好').replace('stop', 'length'), completion('答'.repeat(1601))]) {

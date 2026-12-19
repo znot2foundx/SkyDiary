@@ -156,9 +156,20 @@ export struct ModelPage {
       Text('自定义 API').fontSize(18).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
       Text('仅支持 HTTPS 的 Chat Completions 兼容服务。填写根地址，应用会追加 /chat/completions。')
         .fontSize(14).fontColor(Theme.soft).lineHeight(22)
+      Text('填入 DeepSeek 官方地址与模型').fontSize(14).fontColor(Theme.accent).height(36)
+        .onClick(() => {
+          if (this.address !== 'https://api.deepseek.com/v1') this.password = '';
+          this.address = 'https://api.deepseek.com/v1';
+          this.name = 'deepseek-flash';
+          this.invalidate();
+        })
       TextInput({ text: this.address, placeholder: 'https://example.com/v1' }).id('baseURL')
         .height(46).fontSize(15).backgroundColor(Theme.paper).maxLength(220)
-        .onChange((s: string) => { this.address = s; this.invalidate(); })
+        .onChange((s: string) => {
+          if (s !== this.address) this.password = '';
+          this.address = s;
+          this.invalidate();
+        })
       TextInput({ text: this.name, placeholder: '模型名称' }).id('modelName')
         .height(46).fontSize(15).backgroundColor(Theme.paper).maxLength(90)
         .onChange((s: string) => { this.name = s; this.invalidate(); })

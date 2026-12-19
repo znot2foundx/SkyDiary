@@ -10,7 +10,8 @@ export class CompatibleService {
   }
 
   async run(config: ProviderConfig, payload: string, writing: boolean): Promise<ChatResult> {
-    const body = completionBody(config.model, payload, writing);
+    const body = completionBody(config.model, payload, writing,
+      config.baseURL === 'https://api.deepseek.com/v1' || config.baseURL === 'https://api.deepseek.com');
     let session: rcp.Session;
     try {
       session = rcp.createSession({ requestConfiguration: {
