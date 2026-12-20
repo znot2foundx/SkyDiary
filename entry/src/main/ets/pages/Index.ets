@@ -17,6 +17,7 @@ import { CityPage } from './CityPage';
 import { ForecastPage } from './ForecastPage';
 import { TreeHolePage } from './TreeHolePage';
 import { WritingPage } from './WritingPage';
+import { JournalChatPage } from './JournalChatPage';
 import { WritingArgs, WritingSource } from '../model/Writing';
 import { ReviewPage } from './ReviewPage';
 import { MyPage } from './MyPage';
@@ -193,8 +194,13 @@ struct Index {
     } else if (name === 'model') {
       ModelPage({ chat: this.chat, stack: this.stack })
     } else if (name === 'writing') {
-      WritingPage({ args: param as WritingArgs, diary: this.vm, chat: this.chat, stack: this.stack,
-        sharing: this.personal.shareWriting, weather: this.weather.snapshot() })
+      if ((param as WritingArgs).scene === 'excerpt') {
+        JournalChatPage({ source: (param as WritingArgs).source, diary: this.vm, chat: this.chat, stack: this.stack,
+          active: this.active, live: this.weather.report?.scene ?? 'overcast', sharing: this.personal.shareWriting })
+      } else {
+        WritingPage({ args: param as WritingArgs, diary: this.vm, chat: this.chat, stack: this.stack,
+          sharing: this.personal.shareWriting, weather: this.weather.snapshot() })
+      }
     }
   }
 

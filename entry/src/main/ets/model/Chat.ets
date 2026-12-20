@@ -23,6 +23,8 @@ export interface ChatMessage {
 export interface ChatRequest {
   scene: string;
   messages: ChatMessage[];
+  consent?: boolean;
+  source?: string;
 }
 
 interface ChatResponse {
@@ -55,18 +57,30 @@ export function describeModel(raw: string): string {
 }
 
 // 与日记数据结构彻底分开。仅发送连续、已完成的轮次，不传时间和本地标识。
-export function chatPayload(turns: ChatTurn[], raw: string): string {
+function recentMessages(turns: ChatTurn[], raw: string, pairs: number, limit: number): ChatMessage[] {
   const text = raw.trim();
   if (!text || text.length > MAX_INPUT) throw new Error('请输入 1 至 600 个字');
   const messages: ChatMessage[] = [{ role: 'user', content: text }];
   let total = text.length;
-  for (let i = turns.length - 1; i >= Math.max(0, turns.length - 6); i--) {
+  for (let i = turns.length - 1; i >= Math.max(0, turns.length - pairs); i--) {
     const turn = turns[i];
     total += turn.question.length + turn.answer.length;
-    if (total > 2500) break;
+    if (total > limit) break;
     messages.unshift({ role: 'user', content: turn.question }, { role: 'assistant', content: turn.answer });
   }
-  const request: ChatRequest = { scene: 'free_chat', messages: messages };
+  return messages;
+}
+
+export function chatPayload(turns: ChatTurn[], raw: string): string {
+  const request: ChatRequest = { scene: 'free_chat', messages: recentMessages(turns, raw, 6, 2500) };
+  return JSON.stringify(request);
+}
+
+// A snapshot approved for this conversation is independent of the live editor.
+export function journalPayload(turns: ChatTurn[], raw: string, source: string, consent: boolean): string {
+  if (!consent || !source.trim() || source.length > 1200) throw new Error('请先确认分享的片段');
+  const request: ChatRequest = { scene: 'journal_chat', messages: recentMessages(turns, raw, 4, 1800),
+    source: source.trim(), consent: true };
   return JSON.stringify(request);
 }
 
@@ -93,7 +107,7 @@ interface ModelText extends ChatResponse {
 export function unpackReply(raw: string, writing: boolean = false, depth: number = 0): ChatResult {
   if (depth > 2 || raw.length > 4096) throw new Error('回复内容无效');
   const value = raw.trim().replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
-  const marker = value.search(/\x60{3}|\{\s*["'“]|\[\s*\{|^[{[]|<think>|["'“]?(?:uiEffect|reply|intensity|duration|scene)["'”]?\s*[:：]/i);
+  const marker = value.search(/\x60{3}|\{\s*["'“]|\[\s*\{|^(?:\{|\[)|<think>|["'“]?(?:uiEffect|reply|intensity|duration|scene)["'”]?\s*[:：]/i);
   let reply = (marker < 0 ? value : value.slice(0, marker)).trim();
   let effect: Atmosphere | undefined = undefined;
   if (marker >= 0 && !value.slice(marker).startsWith('<think>')) {
@@ -119,7 +133,7 @@ export function unpackReply(raw: string, writing: boolean = false, depth: number
       reply = unpackReply(value.replace(/^\x60{3}(?:text|markdown)?\s*\n/i, '').replace(/\x60{3}$/, ''), writing, depth + 1).reply;
     }
   }
-  if (!reply || reply.length > 1600 || /^(?:json|[\s\x60{}[\],:"]+)$/i.test(reply) ||
+  if (!reply || reply.length > 1600 || /^(?:json|[\s\x60{}\[\],:"]+)$/i.test(reply) ||
     /\x60{3}|\{\s*["'“]|["'“]?(?:uiEffect|reply|intensity|duration)["'”]?\s*[:：]/i.test(reply)) {
     throw new Error('回复内容无效');
   }

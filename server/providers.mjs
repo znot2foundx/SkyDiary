@@ -15,7 +15,7 @@ export async function modelAvailable() {
 function options(scene) {
   const short = scene === 'free_chat' || scene === 'excerpt';
   return {
-    temperature: scene === 'polish' ? 0.25 : (scene === 'draft' ? 0.38 : 0.55),
+    temperature: scene === 'polish' ? 0.25 : (scene === 'draft' ? 0.38 : (scene === 'letter' ? 0.29 : 0.55)),
     maxTokens: short ? 220 : (scene === 'letter' ? 440 : 1750)
   };
 }
@@ -82,10 +82,11 @@ async function generate(messages, signal, scene) {
 
 export async function localModel(messages, signal, scene) {
   // 闲聊仅在有明确对话意图时用短示例，写作材料不混入其它场景。
-  const prepared = /^qwen:/i.test(model) || (model === 'qwen3:4b' && scene === 'free_chat')
+  const prepared = /^qwen:/i.test(model) || (model === 'qwen3:4b' && ['free_chat', 'draft', 'polish'].includes(scene))
     ? withExamples(messages, scene) : messages;
   const text = await generate(prepared, signal, scene);
-  if (scene !== 'free_chat' || !echoesUser(messages, text?.reply ?? text)) return text;
+  if (scene !== 'free_chat' || messages[1]?.content.startsWith('【本次日记摘录】') ||
+      !echoesUser(messages, text?.reply ?? text)) return text;
   // 仅自由聊天近乎逐字复读时再尝试一次，沿用原超时，不重发日记。
   const followup = { role: 'user', content: '朋友说：“' + messages.at(-1).content +
     '”\n给朋友一句贴心的回应，让对方知道你在听。只写回复，尊重对方的要求。' };

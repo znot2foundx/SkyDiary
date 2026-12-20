@@ -37,6 +37,7 @@ export struct DiaryEditor {
   @Local closing: boolean = false;
   @Local visible: boolean = true;
   @Local selection: string = '';
+  private selectionStart: number = 0;
   private slot: string = '';
   private timer: number = -1;
   private revision: number = 0;
@@ -133,6 +134,21 @@ export struct DiaryEditor {
     source.body = this.content;
     source.selection = this.selection;
     source.editorIndex = this.stack.size() - 1;
+    const start = this.selection ? this.selectionStart : 0;
+    const selected = this.selection || this.content;
+    source.write = (expected: string, revised: string): boolean => {
+      if (this.closing || this.content !== expected || revised.length > 10000) return false;
+      this.content = revised;
+      this.selection = '';
+      source.body = revised;
+      source.selection = '';
+      return true;
+    };
+    source.replace = (original: string, revised: string): boolean => {
+      if (!source.write || original.trim() !== selected.trim() || !revised.trim() ||
+        this.content.slice(start, start + selected.length) !== selected) return false;
+      return source.write(source.body, this.content.slice(0, start) + revised.trim() + this.content.slice(start + selected.length));
+    };
     source.insert = (text: string): boolean => {
       if (this.closing || this.content !== source.body) return false;
       try {
@@ -357,7 +373,10 @@ export struct DiaryEditor {
                     .onFocus(() => this.pickingTags = false)
                     .onTextSelectionChange((start: number, end: number) => {
                       // 键盘收起时系统会折叠选区，保留刚选的范围直到取消、编辑或进入预览。
-                      if (end > start) this.selection = this.content.slice(start, end);
+                      if (end > start) {
+                        this.selectionStart = start;
+                        this.selection = this.content.slice(start, end);
+                      }
                     })
                     .id('diaryBody').fontSize(17).lineHeight(30).fontColor(Theme.ink).caretColor(Theme.accent)
                     .backgroundColor(Color.Transparent).maxLength(10000).constraintSize({ minHeight: 280 })

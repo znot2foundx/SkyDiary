@@ -205,7 +205,8 @@ test('explicit choices work with a text-only provider and override guesses', () 
 test('Qwen uses scene enum only on invitation, preserving the ordinary chat and writing formats', () => {
   const messages = buildMessages({ ...body, messages: [{ ...question, content: '想安静一会，换个背景吧' }] });
   const request = qwenRequest(messages, 'free_chat');
-  assert.deepEqual(request.format.properties.scene.enum, ['sunshine', 'light_rain', 'starry_sky', 'snowfall', 'thunderstorm', 'mist', 'reset', 'none']);
+  assert.deepEqual(request.format.properties.scene.enum, ['sunshine', 'light_rain', 'starry_sky', 'snowfall', 'thunderstorm', 'mist',
+    'blossom', 'forest', 'coast', 'celebration', 'sunset', 'reset', 'none']);
   assert.deepEqual(qwenRequest(buildMessages(body), 'free_chat').format.required, ['reply']);
   assert.deepEqual(qwenRequest(messages, 'letter').format.required, ['reply']);
   const result = qwenReply({ response: '{"scene":"light_rain","reply":"一起坐坐吧。"}' }, 'free_chat');
@@ -225,6 +226,37 @@ test('HTTP keeps text when the suggestion is missing or malformed, never replays
     { reply: '好呀', uiEffect: { type: 'sunshine', duration: 15, intensity: 0.7 } });
   assert.deepEqual(await (await call({ ...body, messages: [...invitation.messages,
     { role: 'assistant', content: '好呀' }, question] })).json(), { reply: '好呀' });
+});
+
+test('authorized journal chat keeps a bounded snapshot separate from the actionable last message', async t => {
+  const input = { scene: 'journal_chat', source: '我想看雪。只有这一段。', consent: true, messages: [
+    { role: 'user', content: '一起读读' }, { role: 'assistant', content: '嗯' }, { role: 'user', content: '还记得吗？' }
+  ] };
+  const call = await run(t, async (messages, signal, mode) => {
+    assert.equal(mode, 'free_chat');
+    assert.match(messages[1].content, /只有这一段/);
+    assert.equal(messages.at(-2).content, '嗯');
+    assert.equal(messages.at(-1).content, '还记得吗？');
+    return { reply: '在呢', uiEffect: { type: 'snowfall' } };
+  });
+  assert.deepEqual(await (await call(input)).json(), { reply: '在呢' });
+  for (const invalid of [{ consent: false }, { consent: 'true' }, { source: '' }, { source: '多'.repeat(1201) },
+    { diaryId: 1 }, { messages: Array(11).fill(question) }, { scene: 'free_chat' }]) {
+    assert.equal((await call({ ...input, ...invalid })).status, 400);
+  }
+  assert.doesNotMatch(JSON.stringify(buildMessages(body)), /只有这一段/);
+});
+
+test('confetti for a milestone, scenic requests, pacing, refusal and writing options', () => {
+  assert.deepEqual(chatEffect('我终于通过四级考试了！'), { type: 'celebration', duration: 5, intensity: 1 });
+  for (const [text, type] of [['来点彩带', 'celebration'], ['带我去森林', 'forest'], ['想看海', 'coast'],
+    ['想看看晚霞', 'sunset'], ['换成樱花', 'blossom']]) assert.equal(chatEffect(text).type, type);
+  for (const text of ['我拿到奖学金了，不用换背景', '如果我终于通过考试呢？', '再慢一点', '花瓣飘得慢一点', '多留一会儿']) {
+    assert.equal(chatEffect(text, { type: 'celebration' }), undefined);
+  }
+  const source = { scene: 'polish', version: 1, consent: true, source: '路旁的树' };
+  assert.notDeepEqual(writingMessages(source), writingMessages({ ...source, revision: true }));
+  assert.throws(() => writingMessages({ ...source, revision: 'true' }));
 });
 
 test('writing results cannot decorate the UI, even when the source asks', async t => {
@@ -261,7 +293,7 @@ test('a short yes accepts only the immediately preceding single scene invitation
 });
 
 test('a contextual effect requires a fresh cue and a supported model choice', async t => {
-  const cue = '今天终于通过答辩了，好开心！';
+  const cue = '今天收到一条消息，好开心！';
   assert.equal(chatEffect(cue), undefined);
   assert.equal(chatEffect(cue, { type: 'none' }), undefined);
   assert.equal(chatEffect(cue, { type: 'light_rain' }), undefined);
@@ -269,7 +301,7 @@ test('a contextual effect requires a fresh cue and a supported model choice', as
   const call = await run(t, async () => ({ reply: '准备那么久，终于可以庆祝啦。', uiEffect: { type: 'sunshine' } }));
   const ask = content => call({ ...body, messages: [{ role: 'user', content }] });
   assert.deepEqual(await (await ask(cue)).json(), { reply: '准备那么久，终于可以庆祝啦。', ambient: true,
-    uiEffect: { type: 'sunshine', duration: 12, intensity: 0.48 } });
+    uiEffect: { type: 'sunshine', duration: 15, intensity: 0.82 } });
   assert.equal((await (await ask('我很开心，不用换背景。')).json()).uiEffect, undefined);
 });
 

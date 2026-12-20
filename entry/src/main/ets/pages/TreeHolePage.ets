@@ -1,3 +1,4 @@
+import { ChatBubble } from '../components/ChatBubble';
 import { HistoryChoice } from '../components/HistoryChoice';
 import { AtmosphereLayer } from '../components/AtmosphereLayer';
 import { IconButton, TopBar } from '../components/Common';
@@ -82,17 +83,7 @@ export struct TreeHolePage {
 
   @Builder
   bubble(text: string, mine: boolean) {
-    Row() {
-      if (!mine) {
-        Image($r('app.media.weather_part')).width(29).height(29).margin({ right: 8, top: 6 })
-      }
-      Text(text).constraintSize({ maxWidth: '82%' }).fontSize(16).lineHeight(25)
-        .copyOption(CopyOptions.InApp).fontColor(mine ? Theme.white : Theme.ink)
-        .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-        .backgroundColor(mine ? this.vm.atmosphere.ink : this.vm.atmosphere.paper)
-        .animation({ duration: this.vm.atmosphere.reduced ? 0 : 470 })
-        .borderRadius({ topLeft: mine ? 19 : 4, topRight: mine ? 4 : 19, bottomLeft: 19, bottomRight: 19 })
-    }.width('100%').alignItems(VerticalAlign.Top).justifyContent(mine ? FlexAlign.End : FlexAlign.Start)
+    ChatBubble({ vm: this.vm.atmosphere, text: text, mine: mine })
   }
 
   @Builder

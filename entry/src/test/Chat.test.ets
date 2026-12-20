@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { ChatTurn, chatFailure, chatPayload, describeModel, readReply } from '../main/ets/model/Chat';
+import { ChatTurn, chatFailure, chatPayload, describeModel, readReply, journalPayload, historyReply } from '../main/ets/model/Chat';
+import { completionBody } from '../main/ets/model/Provider';
 
 interface Message {
   content: string;
@@ -57,6 +58,28 @@ export default function chatTest() {
       expect(chatFailure(503).includes('模型')).assertTrue();
       expect(chatFailure(502).includes('不完整')).assertTrue();
       expect(chatFailure(0).includes('start-chat')).assertTrue();
+    });
+    it('journalContextHasSeparateConsentAndFourTurnLimit', 0, () => {
+      const turns: ChatTurn[] = [];
+      for (let i = 1; i <= 6; i++) turns.push(new ChatTurn('问' + i, '答' + i, i));
+      const raw = journalPayload(turns, '接着读', '独立片段', true);
+      const external = completionBody('demo', raw, false);
+      expect(external.includes('独立片段')).assertTrue();
+      expect(external.includes('答6')).assertTrue();
+      expect(external.includes('问2')).assertFalse();
+      expect(external.includes('问3')).assertTrue();
+      expect(completionBody('demo', chatPayload([], '继续'), false).includes('独立片段')).assertFalse();
+      let bad = 0;
+      try { journalPayload([], '问', '禁止', false); } catch { bad++; }
+      try { journalPayload([], '问', '字'.repeat(1201), true); } catch { bad++; }
+      try { completionBody('demo', raw.replace('"consent":true', '"consent":false'), false); } catch { bad++; }
+      expect(bad).assertEqual(3);
+    });
+    it('oldBubblesAndNestedRelayTextHideMetadata', 0, () => {
+      const mixed = '飘雪啦。\n\x60\x60\x60json\n{"reply":"飘雪啦。","uiEffect":{"type":"snowfall"}}';
+      expect(historyReply(mixed)).assertEqual('飘雪啦。');
+      expect(historyReply('{"reply":')).assertEqual('这条回复未完整保存。');
+      expect(readReply('{"reply":' + JSON.stringify(mixed) + '}')).assertEqual('飘雪啦。');
     });
     it('checkLocalProviderWithoutChat', 0, () => {
       const profile = '{"provider":"ollama","model":"qwen3:4b","installed":true,"busy":false}';

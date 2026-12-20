@@ -103,7 +103,7 @@ export struct MyPage {
               .selectedColor(Theme.accent).accessibilityText('允许 AI 切换氛围')
               .onChange((value: boolean) => this.atmosphere.setAutomatic(value))
           }.width('100%')
-          Text('树洞默认跟随今日天气。试试“想看雪”“再淡一点”。说“恢复原样”或长按树洞、编辑器标题即可恢复。')
+          Text('晴空会为好消息撒彩带。试试“带我去海边”“再慢一点”。说“换回实况”或长按标题即可恢复。')
             .fontColor(Theme.soft).fontSize(14).lineHeight(22)
           Divider().color(Theme.line)
           Row() {
@@ -147,7 +147,7 @@ export struct MyPage {
           Divider().color(Theme.line)
           Text('树洞向当前模型发送输入和最近最多 6 轮对话。外部模型需主动启用，设备仅临时保留外部会话，服务商的数据政策可能不同。')
             .fontColor(Theme.soft).fontSize(14).lineHeight(24)
-          Text('选段问答、润色、草稿整理与回信，每次只发送你确认的内容，不进入聊天记录。编辑中的草稿在本机加密暂存，可在日记页的草稿箱移除。')
+          Text('日记对话每轮发送确认过的片段和最近 4 轮对话，离开即清空。润色、整理与回信单独确认。编辑中的草稿在本机加密暂存。')
             .fontColor(Theme.soft).fontSize(14).lineHeight(24)
         }.padding(19).width('100%').backgroundColor(Theme.white).borderRadius(Theme.corner)
         .alignItems(HorizontalAlign.Start)

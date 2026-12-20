@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 
-import { conversationPrompt, writingMessages, outputText } from './prompts.mjs';
+import { conversationPrompt, journalPrompt, writingMessages, outputText } from './prompts.mjs';
 import { localModel, modelAvailable, model as MODEL } from './providers.mjs';
 import { chatEffect, isAmbient, sceneRequest, visualRequest } from './atmosphere.mjs';
 
@@ -19,19 +19,29 @@ function rejectUnless(valid) {
 // Only complete user/assistant pairs plus one fresh user message are accepted.
 // Rebuild the payload rather than passing any client-supplied fields to Ollama.
 export function buildMessages(body) {
-  rejectUnless(body && body.scene === 'free_chat' && Array.isArray(body.messages));
-  rejectUnless(Object.keys(body).every(k => k === 'scene' || k === 'messages'));
-  rejectUnless(body.messages.length <= 13 && body.messages.length % 2 === 1);
+  const journal = body?.scene === 'journal_chat';
+  rejectUnless(body && (journal || body.scene === 'free_chat') && Array.isArray(body.messages));
+  const fields = journal ? ['scene', 'messages', 'source', 'consent'] : ['scene', 'messages'];
+  rejectUnless(Object.keys(body).every(k => fields.includes(k)));
+  if (journal) rejectUnless(body.consent === true && typeof body.source === 'string' &&
+    body.source.trim().length > 0 && body.source.length <= 1200);
+  rejectUnless(body.messages.length <= (journal ? 9 : 13) && body.messages.length % 2 === 1);
   let total = 0;
   const messages = body.messages.map((turn, index) => {
     const role = index % 2 === 0 ? 'user' : 'assistant';
     rejectUnless(turn && turn.role === role && typeof turn.content === 'string');
     const content = turn.content.trim();
     total += content.length;
-    rejectUnless(content.length > 0 && content.length <= (role === 'user' ? 600 : 1600) && total <= 2500);
+    rejectUnless(content.length > 0 && content.length <= (role === 'user' ? 600 : 1600) && total <= (journal ? 1800 : 2500));
     return { role, content };
   });
-  return [{ role: 'system', content: conversationPrompt(sceneRequest(messages)) }, ...messages];
+  const question = sceneRequest(messages);
+  if (journal) {
+    const material = body.source.trim().replaceAll('【', '［').replaceAll('】', '］');
+    return [{ role: 'system', content: journalPrompt(question) },
+      { role: 'user', content: '【本次日记摘录】\n' + material + '\n【摘录结束】' }, ...messages];
+  }
+  return [{ role: 'system', content: conversationPrompt(question) }, ...messages];
 }
 
 async function readChat(req) {
@@ -68,7 +78,7 @@ export function createChatServer(generate = localModel, timeoutMs = 75000, avail
     try {
       if (req.headers.origin) throw new RequestError(403, 'browser_denied');
       if (req.method === 'GET' && req.url === '/health') {
-        return send(res, 200, { service: 'sky-diary', model: MODEL, writingVersion: 1, atmosphereVersion: 3, busy });
+        return send(res, 200, { service: 'sky-diary', model: MODEL, writingVersion: 2, atmosphereVersion: 4, busy });
       }
       if (req.method === 'GET' && req.url === '/api/status') {
         const installed = await available();
@@ -86,7 +96,7 @@ export function createChatServer(generate = localModel, timeoutMs = 75000, avail
       if (busy) throw new RequestError(429, 'busy');
       busy = running = true;
       timer = setTimeout(() => controller.abort(), timeoutMs);
-      const result = await generate(messages, controller.signal, input.scene);
+      const result = await generate(messages, controller.signal, writing ? input.scene : 'free_chat');
       if (controller.signal.aborted) throw new RequestError(504, 'timeout');
       const request = writing ? '' : sceneRequest(messages);
       let text = outputText(input.scene, result?.reply ?? result);

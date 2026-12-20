@@ -1,4 +1,5 @@
 import { ChatTurn } from './Chat';
+import { adjustment, explicitScene, pacing } from './Atmosphere';
 
 export const MAX_SOURCE: number = 1200;
 export const MAX_QUESTION: number = 300;
@@ -36,9 +37,43 @@ export function appendText(original: string, extra: string): string {
   return text;
 }
 
+// These checks flag visible differences for the author. They cannot establish
+// semantic equivalence or infer that an event actually happened.
+export function reviewChange(original: string, output: string): string {
+  const concerns: string[] = [];
+  const mentionsPlan = /想(?:要|去|把|告诉|跟|给|说|和|做|买|试|让|带|见|分享|看|找|要去)|打算|计划|准备去|希望|想先/;
+  const negation = /没(?:有|能|来得及|去|想|见|说|做|吃|过|考|拿|买|通过)|还没|未能|不曾|并不|不想|不太|不能|不喜欢/;
+  if (mentionsPlan.test(original) && !mentionsPlan.test(output)) concerns.push('打算做的事是否写成了已发生');
+  if (negation.test(original) !== negation.test(output)) concerns.push('否定语气是否改变');
+  const amounts = /(?:\d+(?:\.\d+)?|[零一二三四五六七八九十百千万两]+)(?:个?月|小时|分钟|年|岁|块|元|天|周|次|份|级|点|号|公里|米|人)(?:多|左右)?|\d+(?:\.\d+)?/g;
+  const before: string[] = original.match(amounts) ?? [];
+  const after: string[] = output.match(amounts) ?? [];
+  if (before.some((n: string) => !after.includes(n)) || after.some((n: string) => !before.includes(n))) {
+    concerns.push('时间、数量或价格');
+  }
+  return concerns.length ? '请对照原文核对' + concerns.join('、') + '。' : '';
+}
+
 export function fromSelection(turns: ChatTurn[], chosen: number[]): string {
   return turns.filter((turn: ChatTurn, index: number) => chosen.includes(index))
     .map((turn: ChatTurn) => turn.question).join('\n');
+}
+
+// Suggest a selection only. The original rows remain editable and the user
+// must still preview and confirm before any writing request is made.
+export function storyRows(turns: ChatTurn[]): number[] {
+  const rows: number[] = [];
+  let used = 0;
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const text = turns[i].question.trim();
+    if (adjustment(text) || pacing(text) || explicitScene(text) ||
+      /^(?:嗯+|好[呀的啊]?|行|可以|谢谢|你好|我想说说话，请先听我讲|想和你分享今天的一件小事|今天的日记，可以从哪里写起)[。！!？?]*$/.test(text)) continue;
+    const length = text.length + (rows.length ? 1 : 0);
+    if (used + length > MAX_SOURCE) break;
+    rows.unshift(i);
+    used += length;
+  }
+  return rows;
 }
 
 export class WritingSource {
@@ -49,6 +84,8 @@ export class WritingSource {
   version: number = 0;
   editorIndex: number = -1;
   insert?: (text: string) => boolean;
+  write?: (expected: string, revised: string) => boolean;
+  replace?: (original: string, revised: string) => boolean;
 }
 
 export class WritingArgs {
@@ -69,15 +106,17 @@ export interface WritingRequest {
   consent: boolean;
   source: string;
   question?: string;
+  revision?: boolean;
 }
 
 // 只有预览页的本次发送按钮可以建立请求。授权不会存入草稿或会话。
-export function writingPayload(scene: string, source: string, question: string, approved: boolean): string {
+export function writingPayload(scene: string, source: string, question: string, approved: boolean, revision: boolean = false): string {
   if (!approved || !['polish', 'letter', 'excerpt', 'draft'].includes(scene)) {
     throw new Error('请确认本次分享');
   }
   if (!source.trim() || source.length > MAX_SOURCE) throw new Error('请选取 1 至 1200 字');
   const payload: WritingRequest = { version: 1, scene: scene, consent: true, source: source.trim() };
+  if (revision && scene !== 'excerpt') payload.revision = true;
   if (scene === 'excerpt') {
     if (!question.trim() || question.length > MAX_QUESTION) throw new Error('请写下想聊的问题');
     payload.question = question.trim();

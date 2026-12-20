@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { ProviderConfig } from '../model/Provider';
-import { Atmosphere, adjustment } from '../model/Atmosphere';
+import { Atmosphere, adjustment, pacing } from '../model/Atmosphere';
 import { ChatTurn, chatPayload, MAX_INPUT, MAX_TURNS } from '../model/Chat';
 import { ChatRepository } from '../repository/ChatRepository';
 import { ChatService } from '../service/ChatService';
@@ -18,6 +18,7 @@ export class ChatViewModel {
   @Trace storageReady: boolean = false;
   @Trace warning: string = '';
   @Trace receiver: string = '';
+  @Trace session: number = 0;
   private config?: ProviderConfig;
   private paperEffect?: Atmosphere;
   private localTurns: ChatTurn[] = [];
@@ -45,6 +46,7 @@ export class ChatViewModel {
       this.localTurns = this.turns;
       this.localDraft = this.draft;
     }
+    this.session++;
     this.config = config;
     this.receiver = config?.label() ?? '';
     this.turns = config ? [] : this.localTurns;
@@ -94,9 +96,8 @@ export class ChatViewModel {
       if (token !== this.generation) return;
       this.turns = this.turns.concat([new ChatTurn(text, result.reply, Date.now())]).slice(-MAX_TURNS);
       const delta = adjustment(text);
-      const continuingPaper = !!this.paperEffect && delta !== 0;
-      const effect = delta ? this.atmosphere.adjust(ticket, delta) :
-        this.atmosphere.accept(ticket, result.uiEffect, result.ambient);
+      const continuingPaper = !!this.paperEffect && (delta !== 0 || !!pacing(text));
+      const effect = this.atmosphere.respond(ticket, text, result.uiEffect, result.ambient);
       this.paperEffect = continuingPaper || (!result.ambient && /日记|编辑器|稿纸|纸张/.test(text)) ? effect : undefined;
       this.pending = '';
       this.waiting = false;
