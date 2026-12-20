@@ -1,6 +1,7 @@
 import { preferences } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
-import { Atmosphere, RESET, STARRY_SKY, SUNSHINE, SNOWFALL, THUNDERSTORM, MIST, validateEffect } from '../model/Atmosphere';
+import { Atmosphere, RESET, STARRY_SKY, SUNSHINE, SNOWFALL, THUNDERSTORM, MIST, validateEffect,
+  FOREST, COAST, CELEBRATION, BLOSSOM, SUNSET, ambientScene, explicitScene, pacing, adjustment } from '../model/Atmosphere';
 import { Theme } from '../constants/Theme';
 
 @ObservedV2
@@ -10,6 +11,7 @@ export class AtmosphereViewModel {
   @Trace storageError: boolean = false;
   @Trace current: Atmosphere | undefined = undefined;
   @Trace remaining: number = 0;
+  @Trace tempo: number = 1;
   private prefs?: preferences.Preferences;
   private timer: number = -1;
   private revision: number = 0;
@@ -20,6 +22,11 @@ export class AtmosphereViewModel {
   @Computed
   get ink(): string {
     if (!this.current) return Theme.accent;
+    if (this.current.type === FOREST) return '#275D4F';
+    if (this.current.type === BLOSSOM) return '#934C66';
+    if (this.current.type === SUNSET) return '#8D463F';
+    if (this.current.type === CELEBRATION) return '#824566';
+    if (this.current.type === COAST) return '#176578';
     if (this.current.type === STARRY_SKY) return '#30365F';
     if (this.current.type === THUNDERSTORM) return '#464171';
     if (this.current.type === SNOWFALL) return '#315B75';
@@ -30,6 +37,11 @@ export class AtmosphereViewModel {
   @Computed
   get paper(): string {
     if (!this.current) return Theme.white;
+    if (this.current.type === FOREST) return '#F1FCED';
+    if (this.current.type === BLOSSOM) return '#FFF4F7';
+    if (this.current.type === SUNSET) return '#FFF2E6';
+    if (this.current.type === CELEBRATION) return '#FFF8DB';
+    if (this.current.type === COAST) return '#EEFCFF';
     if (this.current.type === STARRY_SKY || this.current.type === THUNDERSTORM) return '#F3F2FF';
     if (this.current.type === SNOWFALL) return '#F3FBFF';
     if (this.current.type === MIST) return '#EFFAF0';
@@ -92,8 +104,37 @@ export class AtmosphereViewModel {
     const next = new Atmosphere(source?.type ?? 'live', source?.duration ?? 15,
       Math.max(0.08, Math.min(1, Math.round(value * 100) / 100)));
     this.quietUntil = now + 60000;
-    this.play(next, now);
+    this.play(next, now, source ? this.tempo : 1);
     return next;
+  }
+
+  respond(ticket: number, text: string, suggested?: Atmosphere, ambient: boolean = false,
+    now: number = Date.now()): Atmosphere | undefined {
+    if (!this.automatic || ticket !== this.revision) return undefined;
+    if (/保持原样|不换背景|不改背景|画面不变|别换|不用换|不想换|不要换/.test(text)) return undefined;
+    const delta = adjustment(text);
+    if (delta) return this.adjust(ticket, delta, now);
+    const pace = pacing(text);
+    if (pace) {
+      const recent = this.current ?? (now < this.recentUntil ? this.recent : undefined);
+      const source = recent ?? new Atmosphere('live', 15, 0.9);
+      const rate = (recent ? this.tempo : 1) * (pace === 'slower' ? 0.68 : (pace === 'faster' ? 1.45 : 1));
+      const next = new Atmosphere(source.type, pace === 'longer' ? Math.min(30, source.duration + 10) :
+        source.duration, source.intensity);
+      this.quietUntil = now + 60000;
+      this.play(next, now, Math.max(0.4, Math.min(2, rate)));
+      return next;
+    }
+    const direct = explicitScene(text);
+    if (direct || (suggested && !ambient)) {
+      const selected = direct && direct !== suggested?.type ? new Atmosphere(direct) : suggested;
+      return this.accept(ticket, selected, false, now);
+    }
+    const cue = ambientScene(text);
+    if (cue === CELEBRATION) return this.accept(ticket, new Atmosphere(cue, 5, 1), true, now);
+    if (suggested?.type === CELEBRATION) return undefined;
+    if (suggested) return this.accept(ticket, suggested, true, now);
+    return cue ? this.accept(ticket, new Atmosphere(cue, 15, 0.82), true, now) : undefined;
   }
 
   dismiss(): void {
@@ -101,9 +142,10 @@ export class AtmosphereViewModel {
     this.reset();
   }
 
-  private play(effect: Atmosphere, now: number): void {
+  private play(effect: Atmosphere, now: number, rate: number = 1): void {
     this.reset();
     if (effect.type === RESET || effect.intensity === 0) return;
+    this.tempo = rate;
     this.current = effect;
     this.recent = effect;
     this.recentUntil = now + 90000;
@@ -126,6 +168,7 @@ export class AtmosphereViewModel {
 
   reset(): void {
     this.revision++;
+    this.tempo = 1;
     this.recent = undefined;
     this.recentUntil = 0;
     this.finish();

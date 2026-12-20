@@ -1,6 +1,7 @@
 // Only a fresh request or an explicit yes to the immediately preceding
 // invitation can select a specific scene. Never replay older instructions.
-export const scenes = ['sunshine', 'light_rain', 'starry_sky', 'snowfall', 'thunderstorm', 'mist'];
+export const scenes = ['sunshine', 'light_rain', 'starry_sky', 'snowfall', 'thunderstorm', 'mist',
+  'blossom', 'forest', 'coast', 'celebration', 'sunset'];
 
 export function sceneRequest(messages) {
   const last = messages.at(-1)?.content ?? '';
@@ -29,7 +30,7 @@ export function keepScene(text) {
 }
 
 function intent(text) {
-  if (keepScene(text)) return;
+  if (keepScene(text) || /看见|看到了|昨天去|刚去过/.test(text)) return;
   if (/[“「『"]|写一|写首|造句|翻译|预报|天气怎么样|想知道|想起|想问|明天|会不会|会下|看到过/.test(text)) return;
   if (/(?:不要|别|不用|不想|不必)(?:恢复|关|换回|停)/.test(text)) return;
   if (/恢复原样|跟随天气|换回实况|换回原来|恢复默认|恢复原来|关[掉闭]?(?:背景|氛围|特效|动画)|(?:停止|停掉|取消)(?:下雨|动画|特效|氛围)|别再下雨|不要特效/.test(text)) {
@@ -37,6 +38,19 @@ function intent(text) {
   }
   if (/不要|不想|不用|不需要|别给|别换|别让|别下|别开|别放|不喜欢|别动|取消|别再|别来|别改|不改|别看|别切/.test(text)) return;
   if (/^(?:晴空[，, ]*)?(?:请|可以|能不能|可不可以|帮我)?(?:把)?(?:页面|画面|背景|颜色|氛围|特效|它)?(?:调得|调|变得|变)?(?:再|稍微|稍|更)?(?:淡|浅|柔和|轻|弱|浓|深|鲜明|明显|强)(?:一?点儿?|一些)(?:吧|呀|吗|呢)?[。！!？?]*$/.test(text)) return 'adjust';
+  if (/^(?:晴空[，, ]*)?(?:请|帮我|可以)?(?:让|把)?(?:动画|画面|背景|彩带|花瓣|树叶|雨丝|雪花|海浪|它)?(?:飘得|落得|动得|调得|变得|再)?(?:再|更|多|再多)?(?:慢|快|留|保持|看|久|停留)(?:一?点儿?|一些|一会儿?|久一点)(?:吧|呀|吗|呢)?[。！!？?]*$/.test(text)) return 'adjust';
+  const special = text.match(/(?:看|听|想去|想要|给我|带我|陪我|帮我|一起|来|放|换|加|撒|变成|调成|切到|让这里|背景|页面|画面)[^，。！？,!?]{0,12}?(彩带|彩纸|礼花|庆祝|落樱|樱花|花瓣|花雨|森林|树林|绿叶|落叶|海边|海岸|海浪|海面|大海|看海|晚霞|夕阳|日落|黄昏)/);
+  if (special) {
+    const name = special[1];
+    if (/彩带|彩纸|礼花|庆祝/.test(name)) return 'celebration';
+    if (/樱|花/.test(name)) return 'blossom';
+    if (/林|叶/.test(name)) return 'forest';
+    if (name.includes('海')) return 'coast';
+    return 'sunset';
+  }
+  if (/^(?:我们)?庆祝一下/.test(text)) return 'celebration';
+  if (/想看海|去海边吧/.test(text)) return 'coast';
+  if (/关掉彩带|停下特效/.test(text)) return 'reset';
   const weather = /(?:让这里|想看|帮我|换|变成|改成|调成|看看|陪我看|来点|来一|来场|给我|切到|打开|想要|让我看|能不能看|可以看|请下|下一场)[^，。！？,!?]{0,14}?(雷雨|雷暴|闪电|打雷|雪(?!糕|碧|梨|人)|薄雾|晨雾|雾气|起雾|雾天)/.exec(text);
   if (weather) {
     if (weather[1].includes('雪')) return 'snowfall';
@@ -55,7 +69,10 @@ function intent(text) {
   if (/(?:背景|页面|纸张|画面|界面|这里).{0,8}(?:暗一点|深蓝|夜色|深色)/.test(text)) return 'starry_sky';
   if (/想.{0,6}(?:安静|静一静|放松|歇一会|暖和|暖一点)|换个?(?:背景|氛围)|给我.{0,5}(?:氛围|背景)|让这里|让画面/.test(text)) return 'choose';
   // A gentle suggestion needs both a conversational cue and a model choice.
-  if (/怎么办|建议|日记|先听|难过|崩溃|危险|自杀|[？?]/.test(text)) return;
+  if (/怎么办|建议|日记|先听|难过|崩溃|危险|自杀|[？?]|没通过|不开心|失败|没过|如果|开心不起来/.test(text)) return;
+  if (/没(?:有)?(?:拿到|获奖|得奖|中奖|考上|通过)|终于.{0,6}(熬过|分手|生病|痛苦)|没能|不太开心|不高兴|难受|失去|失落|没考上|遗憾|不快乐|很烦|焦虑|失望/.test(text)) return;
+  if (/拿到.{0,7}(奖学金|录取|证书|奖状|offer)|获奖|得奖|中奖|考上了|上岸了|毕业啦|终于.{0,12}(过了|通过|做完|完成|考上|成功|结束|拿下)|答辩过了|好消息.{0,8}成功/i.test(text)) return 'success';
+  if (/花开了|好浪漫|想放空|想吹海风|晚霞.{0,6}(美|喜欢)/.test(text)) return 'ambient';
   if (/好开心|太开心|开心极了|很幸福|心里暖|好温暖|好幸福|好消息|松了[一口]*气|终于.{0,10}(通过|结束|做完|完成|成功|考上)|如释重负|很安心|很宁静|静悄悄|好安静|睡不着|晚安|夜深了|雨声.{0,8}(安心|舒服|好听|放松)|安静地陪/.test(text)) return 'ambient';
 }
 
@@ -64,12 +81,12 @@ export function isAdjustment(text) {
 }
 
 export function isAmbient(text) {
-  return intent(text) === 'ambient';
+  return ['success', 'ambient'].includes(intent(text));
 }
 
 export function visualRequest(text) {
   const choice = intent(text);
-  return !!choice && choice !== 'ambient';
+  return !!choice && !['success', 'ambient'].includes(choice);
 }
 
 // Qwen chooses a scene for an open invitation. The host owns all numeric
@@ -80,7 +97,13 @@ export function sceneInstruction(text) {
   if (choice === 'adjust') return '';
   const guide = {
     ambient: '先理解最后一句和上下文。真心分享喜悦或释然可选 sunshine，夜深、想安静陪伴可选 starry_sky，明确喜欢雨声时才选 light_rain。没必要就选 none。优先回应对方的话，画面只是背景。不要提到换背景，也不要硬聊风景。',
-    choose: '按对方的愿望挑一幅画。温暖选 sunshine，细雨选 light_rain，静谧夜色选 starry_sky。不合适就选 none。',
+    choose: '按对方的愿望挑一幅画。温暖选 sunshine，想放松选 forest，放空选 coast，安静夜色选 starry_sky。不合适就选 none。',
+    success: '选 celebration。对方完成了一件事，具体回应这件好消息，不主动介绍特效，不说教。',
+    celebration: '选 celebration。用彩带一起庆祝。',
+    blossom: '选 blossom。樱花瓣轻轻落下。',
+    forest: '选 forest。在微风里看林间落叶。',
+    coast: '选 coast。看看海岸和浪花。',
+    sunset: '选 sunset。远山映着晚霞。',
     reset: '选 reset。对方想停下来看原来的页面，只要轻松答应就好，不要再描绘风景。',
     snowfall: '选 snowfall。湖边飘起了雪，简单回应想看雪的心愿。',
     thunderstorm: '选 thunderstorm。远处有闪电，湖面有雨，画面没有声音。',
@@ -96,14 +119,15 @@ export function sceneInstruction(text) {
 export function chatEffect(text, suggested) {
   const choice = intent(text);
   if (!choice || choice === 'adjust') return;
+  if (choice === 'success') return { type: 'celebration', duration: 5, intensity: 1 };
   const candidate = normalizeEffect(suggested);
   if (suggested !== undefined && !candidate && suggested?.type !== 'none') return;
   if (choice === 'ambient' || choice === 'choose') {
-    if (candidate?.type === 'thunderstorm' || (candidate?.type === 'snowfall' && !text.includes('雪'))) return;
+    if (['thunderstorm', 'celebration'].includes(candidate?.type) || (candidate?.type === 'snowfall' && !text.includes('雪'))) return;
   }
   if (choice === 'ambient') {
     if (!candidate || candidate.type === 'reset' || (candidate.type === 'light_rain' && !text.includes('雨'))) return;
-    return { type: candidate.type, duration: 12, intensity: 0.48 };
+    return { type: candidate.type, duration: 15, intensity: 0.82 };
   }
   if (choice === 'choose' && (!candidate || candidate.type === 'reset')) return;
   const effect = choice === 'choose' || candidate?.type === choice ? candidate : { type: choice };

@@ -111,6 +111,39 @@ export default function atmosphereTest() {
       expect(sceneForEffect('', 'nightStorm')).assertEqual('nightStorm');
       expect(sceneForEffect(RESET, 'snow')).assertEqual('snow');
     });
+    it('composesTempoStrengthAndDurationWithoutChangingWeather', 0, () => {
+      const vm = new AtmosphereViewModel();
+      vm.respond(vm.ticket(), '带我去海边');
+      expect(vm.current?.type).assertEqual('coast');
+      vm.respond(vm.ticket(), '再慢一点');
+      expect(vm.tempo).assertEqual(0.68);
+      vm.respond(vm.ticket(), '再淡一点');
+      vm.respond(vm.ticket(), '多留一会儿');
+      expect(vm.current?.type).assertEqual('coast');
+      expect(vm.current?.duration).assertEqual(25);
+      expect(vm.current?.intensity).assertEqual(0.48);
+      expect(vm.tempo).assertEqual(0.68);
+      vm.respond(vm.ticket(), '来点彩带');
+      expect(vm.tempo).assertEqual(1);
+      expect(vm.current?.type).assertEqual('celebration');
+      vm.reset();
+    });
+    it('activeCelebrationIsBriefAndRefusalsAreRespected', 0, () => {
+      const vm = new AtmosphereViewModel();
+      vm.respond(vm.ticket(), '我终于通过四级考试了！', undefined, false, 100);
+      expect(vm.current?.duration).assertEqual(5);
+      expect(vm.current?.type).assertEqual('celebration');
+      vm.reset();
+      vm.respond(vm.ticket(), '拿到奖学金了', undefined, false, 200);
+      expect(vm.current === undefined).assertTrue();
+      for (const t of ['拿到奖学金了，不换背景', '没通过考试', '想起毕业啦', '我不开心']) {
+        vm.respond(vm.ticket(), t, undefined, false, 70000);
+        expect(vm.current === undefined).assertTrue();
+      }
+      vm.setAutomatic(false);
+      vm.respond(vm.ticket(), '换成樱花');
+      expect(vm.current === undefined).assertTrue();
+    });
     it('resetAndZeroHaveNoTimer', 0, () => {
       const vm = new AtmosphereViewModel();
       vm.accept(vm.ticket(), new Atmosphere(SUNSHINE, 8));
