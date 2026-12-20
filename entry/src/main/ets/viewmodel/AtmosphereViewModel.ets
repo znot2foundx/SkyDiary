@@ -1,7 +1,7 @@
 import { preferences } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
 import { Atmosphere, RESET, STARRY_SKY, SUNSHINE, SNOWFALL, THUNDERSTORM, MIST, validateEffect,
-  FOREST, COAST, CELEBRATION, BLOSSOM, SUNSET, ambientScene, explicitScene, pacing, adjustment } from '../model/Atmosphere';
+  FOREST, COAST, CELEBRATION, BLOSSOM, SUNSET, ambientScene, quietMessage, feelingScene, explicitScene, pacing, adjustment } from '../model/Atmosphere';
 import { Theme } from '../constants/Theme';
 
 @ObservedV2
@@ -15,6 +15,9 @@ export class AtmosphereViewModel {
   private prefs?: preferences.Preferences;
   private timer: number = -1;
   private revision: number = 0;
+  private lastAuto: string = '';
+  private lastAutoAt: number = 0;
+  private mutedUntil: number = 0;
   private quietUntil: number = 0;
   private recent?: Atmosphere;
   private recentUntil: number = 0;
@@ -92,6 +95,8 @@ export class AtmosphereViewModel {
     if (!safe) return undefined;
     this.quietUntil = now + 60000;
     this.play(safe, now);
+    this.lastAuto = ambient ? safe.type : '';
+    if (ambient) this.lastAutoAt = now;
     return this.current;
   }
 
@@ -111,7 +116,7 @@ export class AtmosphereViewModel {
   respond(ticket: number, text: string, suggested?: Atmosphere, ambient: boolean = false,
     now: number = Date.now()): Atmosphere | undefined {
     if (!this.automatic || ticket !== this.revision) return undefined;
-    if (/保持原样|不换背景|不改背景|画面不变|别换|不用换|不想换|不要换/.test(text)) return undefined;
+    if (quietMessage(text) && !explicitScene(text)) return undefined;
     const delta = adjustment(text);
     if (delta) return this.adjust(ticket, delta, now);
     const pace = pacing(text);
@@ -131,20 +136,32 @@ export class AtmosphereViewModel {
       return this.accept(ticket, selected, false, now);
     }
     const cue = ambientScene(text);
-    if (cue === CELEBRATION) return this.accept(ticket, new Atmosphere(cue, 5, 1), true, now);
-    if (suggested?.type === CELEBRATION) return undefined;
+    const feeling = feelingScene(text) || (ambient && suggested &&
+      [CELEBRATION, BLOSSOM, FOREST].includes(suggested.type) ? suggested.type : '');
+    if (feeling) {
+      // An unmistakable change in tone can replace an automatic scene, never a manual one.
+      if (now < this.mutedUntil || (this.current && !this.lastAuto)) return undefined;
+      if (this.lastAuto === feeling && now - this.lastAutoAt < 60000) return undefined;
+      if (this.lastAuto && now - this.lastAutoAt < 2500) return undefined;
+      this.quietUntil = 0;
+      this.finish();
+      return this.accept(ticket, new Atmosphere(feeling, feeling === CELEBRATION ? 5 : 16,
+        feeling === CELEBRATION ? 1 : 0.89), true, now);
+    }
     if (suggested) return this.accept(ticket, suggested, true, now);
     return cue ? this.accept(ticket, new Atmosphere(cue, 15, 0.82), true, now) : undefined;
   }
 
   dismiss(): void {
-    this.quietUntil = Date.now() + 60000;
+    this.mutedUntil = Date.now() + 60000;
+    this.quietUntil = this.mutedUntil;
     this.reset();
   }
 
   private play(effect: Atmosphere, now: number, rate: number = 1): void {
     this.reset();
     if (effect.type === RESET || effect.intensity === 0) return;
+    this.lastAuto = '';
     this.tempo = rate;
     this.current = effect;
     this.recent = effect;

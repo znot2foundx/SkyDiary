@@ -303,11 +303,11 @@ test('a short yes accepts only the immediately preceding single scene invitation
 });
 
 test('a contextual effect requires a fresh cue and a supported model choice', async t => {
-  const cue = '今天收到一条消息，好开心！';
+  const cue = '今天收到一条消息，心里暖暖的。';
   assert.equal(chatEffect(cue), undefined);
   assert.equal(chatEffect(cue, { type: 'none' }), undefined);
   assert.equal(chatEffect(cue, { type: 'light_rain' }), undefined);
-  assert.equal(chatEffect('好难过，睡不着', { type: 'starry_sky' }), undefined);
+  assert.equal(chatEffect('好难过，睡不着', { type: 'starry_sky' }).type, 'forest');
   const call = await run(t, async () => ({ reply: '准备那么久，终于可以庆祝啦。', uiEffect: { type: 'sunshine' } }));
   const ask = content => call({ ...body, messages: [{ role: 'user', content }] });
   assert.deepEqual(await (await ask(cue)).json(), { reply: '准备那么久，终于可以庆祝啦。', ambient: true,
@@ -362,4 +362,13 @@ test('a stray countdown cannot contradict the timer or alter a normal sentence',
   assert.equal(requested.uiEffect.duration, 30);
   assert.deepEqual(await ask('再淡一点。'), { reply: '雪落湖面了。' });
   assert.deepEqual(await ask('今天跑了多久？'), { reply: '雪落湖面了，三秒' });
+});
+
+test('feeling-aware reactions celebrate, comfort and give space without overriding refusal', () => {
+  assert.equal(chatEffect('合唱团的录取通知书到了！').type, 'celebration');
+  assert.equal(chatEffect('我好委屈，可以抱抱我吗？').type, 'blossom');
+  assert.equal(chatEffect('只差一分，真的很失落。').type, 'forest');
+  for (const cue of ['得奖了，不过先听我说', '如果我得奖了', '没拿到奖', '我很失落，不要换背景', '朋友去世了，我好难过']) {
+    assert.equal(chatEffect(cue, { type: 'celebration' }), undefined);
+  }
 });

@@ -4,6 +4,7 @@ export const MAX_INPUT: number = 600;
 export const MAX_TURNS: number = 40;
 
 export class ChatTurn {
+  excerpt?: string;
   question: string;
   answer: string;
   time: number;
@@ -13,6 +14,13 @@ export class ChatTurn {
     this.answer = answer;
     this.time = time;
   }
+}
+
+// Listening requests take priority even if a model ends an otherwise useful answer with a question.
+export function listeningReply(question: string, answer: string): string {
+  if (!/先听|只听|听我说就好|别问|不想被问|不用追问/.test(question) || !/[？?]/.test(answer)) return answer;
+  const statements = answer.match(/[^。！？!?\n]+[。！!]/g) ?? [];
+  return statements.join('').trim() || '好，我在听。你慢慢说。';
 }
 
 export interface ChatMessage {

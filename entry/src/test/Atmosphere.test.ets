@@ -6,6 +6,19 @@ import { AtmosphereViewModel } from '../main/ets/viewmodel/AtmosphereViewModel';
 
 export default function atmosphereTest() {
   describe('Atmosphere', () => {
+    it('automaticToneChangesCanFollowEachOtherButNeverReplaceUserChoices', 0, () => {
+      const vm = new AtmosphereViewModel();
+      vm.respond(vm.ticket(), '我终于通过四级考试了！', undefined, false, 1000);
+      expect(vm.current?.type).assertEqual('celebration');
+      vm.respond(vm.ticket(), '今天有点委屈，可以抱抱我吗？', undefined, false, 6000);
+      expect(vm.current?.type).assertEqual('blossom');
+      vm.respond(vm.ticket(), '其实还是很失落', undefined, false, 10000);
+      expect(vm.current?.type).assertEqual('forest');
+      vm.respond(vm.ticket(), '想看雪', undefined, false, 12000);
+      vm.respond(vm.ticket(), '好委屈', undefined, false, 16000);
+      expect(vm.current?.type).assertEqual('snowfall');
+      vm.reset();
+    });
     it('knownTypesWithConservativeDefaults', 0, () => {
       for (const type of [SUNSHINE, LIGHT_RAIN, STARRY_SKY, SNOWFALL, THUNDERSTORM, MIST, RESET]) {
         const effect = readChatResponse('{"reply":"好","uiEffect":{"type":"' + type + '"}}').uiEffect;

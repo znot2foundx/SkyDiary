@@ -29,7 +29,23 @@ export function keepScene(text) {
   return /保持原样|(?:背景|画面|页面|氛围)(?:就)?(?:不变|不换|别动|照旧)|(?:不用|不必|不要|不想|不需要|别|不)(?:再)?(?:更换|改动|改变|切换|调整|换|改|调|动)(?:背景|画面|页面|氛围|特效|了|吧|[，。！？,!?]|$)/.test(text);
 }
 
+// A request to listen or stop always wins. Never turn a loss into confetti.
+export function quietMessage(text) {
+  return /(?:不用|不要|别|不想|不需要|不必|不再|禁止|不)(?:再|给我|帮我)?(?:换|调|变|动|改|放|来|庆祝|安慰|开|撒|加|切换|更换|特效|动画)|保持原样|(?:背景|画面|特效|氛围)(?:就)?(?:不变|不换|别动|照旧)|先听|只听|听我说就好|(?:不想|不要|不需要|别)(?:被|你)?(?:抱|哄|安慰|恭喜|祝贺)|(?:不再|并不|没有|没那么|不觉得|不怎么|不是很|不算)(?:失落|委屈|沮丧|难过|失望)|安静听|不要打扰|仅文字|只要文字|预报|翻译|写一|造句|如果|假如|希望能|想起|[“「『"]|危险|自杀|轻生|自残|不想活|去世|过世|离世|丧事|救命/.test(text);
+}
+
+export function feelingScene(text) {
+  if (quietMessage(text)) return '';
+  if (/(?:安慰|抱抱|哄哄|摸摸头)(?:一下)?我|需要.{0,5}(?:安慰|拥抱|抱抱)|想(?:要|被)?.{0,4}(?:抱抱|安慰|抱一下)|想哭|好委屈|有点委屈|撑不住|心里难受/.test(text)) return 'comfort';
+  if (/失落|沮丧|心情低落|好失望|有点失望|很失望|好难过|有点难过|很难过|空落落|很挫败|有点丧|好丧|泄气|白忙|被拒绝了|落选了|没被选上|榜上无名|没发挥好/.test(text)) return 'disappointment';
+  if (/没(?:有|能)?(?:拿到|获奖|得奖|中奖|考上|通过|过|成功|被录取|入选|被选上)|不是我|只是听说|被骗|分手|过不了|没录取|落榜|没能|不太开心|不高兴|难受|失去|失恋|分手|遗憾|不快乐|很烦|焦虑|失望|难过|失败|崩溃|不开心|开心不起来|并不|可惜|白高兴|压力很大|难熬|病了|痛苦|没考上|差点|要是|等我|万一|明天|还没|希望|[？?]/.test(text)) return '';
+  if (/恭喜我|替我高兴|我过啦|我过了[！!。]|我中奖了|我被录取|录取通知书.{0,6}(?:到了|到啦|收到了)|(?:拿到|拿下|获得|收到|得了|获得了).{0,9}(?:奖|录取|证书|第一名|冠军|名次|offer)|获奖|得奖|中奖|考上了|上岸了|毕业啦|毕业了|转正了|入选了|被选上了|通过了(?:考试|面试|答辩)|(?:答辩|考试|面试|科三|四级|六级)(?:终于)?(?:通过|过了|过啦)|终于.{0,10}(?:通过|做完|完成|考上|成功|拿下|实现|做到了)|好消息.{0,8}成功|好开心[啊呀啦！!]|特别开心|太开心|开心死了|开心极了|高兴坏了|开心到飞起|太高兴了|好耶/i.test(text)) return 'success';
+  return '';
+}
+
 function intent(text) {
+  const feeling = feelingScene(text);
+  if (feeling && !/换成|帮我换|背景|画面|我想看|我想去|带我去|恢复原样|换回实况/.test(text)) return feeling;
   if (keepScene(text) || /看见|看到了|昨天去|刚去过/.test(text)) return;
   if (/[“「『"]|写一|写首|造句|翻译|预报|天气怎么样|想知道|想起|想问|明天|会不会|会下|看到过/.test(text)) return;
   if (/(?:不要|别|不用|不想|不必)(?:恢复|关|换回|停)/.test(text)) return;
@@ -71,7 +87,7 @@ function intent(text) {
   // A gentle suggestion needs both a conversational cue and a model choice.
   if (/怎么办|建议|日记|先听|难过|崩溃|危险|自杀|[？?]|没通过|不开心|失败|没过|如果|开心不起来/.test(text)) return;
   if (/没(?:有)?(?:拿到|获奖|得奖|中奖|考上|通过)|终于.{0,6}(熬过|分手|生病|痛苦)|没能|不太开心|不高兴|难受|失去|失落|没考上|遗憾|不快乐|很烦|焦虑|失望/.test(text)) return;
-  if (/拿到.{0,7}(奖学金|录取|证书|奖状|offer)|获奖|得奖|中奖|考上了|上岸了|毕业啦|终于.{0,12}(过了|通过|做完|完成|考上|成功|结束|拿下)|答辩过了|好消息.{0,8}成功/i.test(text)) return 'success';
+  if (feeling) return feeling;
   if (/花开了|好浪漫|想放空|想吹海风|晚霞.{0,6}(美|喜欢)/.test(text)) return 'ambient';
   if (/好开心|太开心|开心极了|很幸福|心里暖|好温暖|好幸福|好消息|松了[一口]*气|终于.{0,10}(通过|结束|做完|完成|成功|考上)|如释重负|很安心|很宁静|静悄悄|好安静|睡不着|晚安|夜深了|雨声.{0,8}(安心|舒服|好听|放松)|安静地陪/.test(text)) return 'ambient';
 }
@@ -81,12 +97,12 @@ export function isAdjustment(text) {
 }
 
 export function isAmbient(text) {
-  return ['success', 'ambient'].includes(intent(text));
+  return ['success', 'comfort', 'disappointment', 'ambient'].includes(intent(text));
 }
 
 export function visualRequest(text) {
   const choice = intent(text);
-  return !!choice && !['success', 'ambient'].includes(choice);
+  return !!choice && !['success', 'comfort', 'disappointment', 'ambient'].includes(choice);
 }
 
 // Qwen chooses a scene for an open invitation. The host owns all numeric
@@ -98,6 +114,8 @@ export function sceneInstruction(text) {
   const guide = {
     ambient: '先理解最后一句和上下文。真心分享喜悦或释然可选 sunshine，夜深、想安静陪伴可选 starry_sky，明确喜欢雨声时才选 light_rain。没必要就选 none。优先回应对方的话，画面只是背景。不要提到换背景，也不要硬聊风景。',
     choose: '按对方的愿望挑一幅画。温暖选 sunshine，想放松选 forest，放空选 coast，安静夜色选 starry_sky。不合适就选 none。',
+    comfort: '选 blossom。朋友想要安慰，轻轻接住那份委屈。别提醒振作，也不用描述花。',
+    disappointment: '选 forest。回应期待落空的具体地方，不急着找好处，不描述森林。',
     success: '选 celebration。对方完成了一件事，具体回应这件好消息，不主动介绍特效，不说教。',
     celebration: '选 celebration。用彩带一起庆祝。',
     blossom: '选 blossom。樱花瓣轻轻落下。',
@@ -119,6 +137,9 @@ export function sceneInstruction(text) {
 export function chatEffect(text, suggested) {
   const choice = intent(text);
   if (!choice || choice === 'adjust') return;
+  if (choice === 'comfort' || choice === 'disappointment') {
+    return { type: choice === 'comfort' ? 'blossom' : 'forest', duration: 16, intensity: 0.89 };
+  }
   if (choice === 'success') return { type: 'celebration', duration: 5, intensity: 1 };
   const candidate = normalizeEffect(suggested);
   if (suggested !== undefined && !candidate && suggested?.type !== 'none') return;

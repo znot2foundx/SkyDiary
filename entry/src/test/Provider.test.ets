@@ -9,6 +9,20 @@ function completion(text: string): string {
 
 export default function providerTest() {
   describe('Provider', () => {
+    it('listeningFiltersFollowupsEvenIfTheModelAsksAgain', 0, () => {
+      const text = '好，我听着。得奖这件事，先恭喜你——是等了很久才等来的那个奖吗？';
+      const result = completionResult(completion(text), false, '我今天得奖了，不过不用换背景，先听我说。');
+      expect(result.reply).assertEqual('好，我听着。');
+      expect(result.uiEffect === undefined).assertTrue();
+    });
+    it('modelCanRecognizeAnIndirectMilestoneAndComfort', 0, () => {
+      const confetti = completion('{"reply":"恭喜进校队！","uiEffect":{"type":"celebration"}}');
+      const comfort = completion('{"reply":"抱抱你。","uiEffect":{"type":"blossom"}}');
+      expect(completionResult(confetti, false, '名单里真的有我的名字！').uiEffect?.type).assertEqual('celebration');
+      expect(completionResult(confetti, false, '其实我没拿到奖').uiEffect === undefined).assertTrue();
+      expect(completionResult(comfort, false, '心里酸酸的').uiEffect?.type).assertEqual('blossom');
+      expect(completionResult(comfort, false, '心里酸酸的，但先听我讲').uiEffect === undefined).assertTrue();
+    });
     it('httpsOnlyAndNoCredentialsInDestination', 0, () => {
       const c = new ProviderConfig('https://example.invalid/v1/', 'moon-1', 'fixture');
       expect(c.label()).assertEqual('example.invalid · moon-1');
@@ -51,7 +65,8 @@ export default function providerTest() {
       expect(completionResult(completion('好啊'), true, '好呀', '要不要一起看雪？').uiEffect === undefined).assertTrue();
       expect(completionResult(raw, false, '好呀', '一起看星星还是听雨？').uiEffect === undefined).assertTrue();
       expect(completionResult(raw, false, '好呀', '一起聊聊吗？').uiEffect === undefined).assertTrue();
-      for (const text of ['晚上吃了面', '不要让页面变暗', '我想起了星空', '好难过，睡不着', '不用调背景']) {
+      expect(completionResult(raw, false, '好难过，睡不着').uiEffect?.type).assertEqual('forest');
+      for (const text of ['晚上吃了面', '不要让页面变暗', '我想起了星空', '好难过，先听我讲', '不用调背景']) {
         expect(completionResult(raw, false, text).uiEffect === undefined).assertTrue();
       }
     });
