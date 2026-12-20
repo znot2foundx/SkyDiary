@@ -1,6 +1,6 @@
 import { relationalStore } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
-import { ChatTurn, MAX_TURNS } from '../model/Chat';
+import { ChatTurn, MAX_TURNS, historyReply } from '../model/Chat';
 
 export class ChatRepository {
   private store?: relationalStore.RdbStore;
@@ -37,7 +37,7 @@ export class ChatRepository {
       const rows = await this.database().querySql('SELECT question, answer, sent_at FROM chat_turn ORDER BY id DESC LIMIT ' + MAX_TURNS);
       try {
         while (rows.goToNextRow()) {
-          saved.unshift(new ChatTurn(rows.getString(0), rows.getString(1), rows.getLong(2)));
+          saved.unshift(new ChatTurn(rows.getString(0), historyReply(rows.getString(1)), rows.getLong(2)));
         }
       } finally {
         rows.close();

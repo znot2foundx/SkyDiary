@@ -1,4 +1,4 @@
-import { ChatRequest, ChatMessage, ChatResult, readChatResponse } from './Chat';
+import { ChatRequest, ChatMessage, ChatResult, unpackReply } from './Chat';
 import { WritingRequest } from './Writing';
 import { Atmosphere, LIGHT_RAIN, RESET, STARRY_SKY, SUNSHINE, SNOWFALL, THUNDERSTORM, MIST, explicitScene, adjustment } from './Atmosphere';
 
@@ -102,10 +102,8 @@ export function completionResult(raw: string, writing: boolean, latest: string, 
   if (first?.finish_reason === 'length' || typeof value !== 'string' || !value.trim() || value.length > 4096) {
     throw new Error('回复无效');
   }
-  const text = value.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, '').replace(/\s*\x60\x60\x60$/, '');
-  if (!text || ((writing || !text.startsWith('{')) && text.length > 1600)) throw new Error('回复无效');
-  if (writing) return { reply: text };
-  const result: ChatResult = text.startsWith('{') ? readChatResponse(text) : { reply: text };
+  const result = unpackReply(value, writing);
+  if (writing) return { reply: result.reply };
   // Keep an explicit refusal ahead of both the plain-text fallback and an
   // unsolicited model choice, even when the same message has an ambient cue.
   const keep = /保持原样|(?:背景|画面|页面|氛围)(?:就)?(?:不变|不换|别动|照旧)|不(?:再)?(?:更换|改动|改变|切换|调整|换|改|调|动)(?:背景|画面|页面|氛围|特效)/.test(latest);

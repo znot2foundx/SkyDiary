@@ -76,10 +76,62 @@ export function readReply(raw: string): string {
 
 export function readChatResponse(raw: string): ChatResult {
   const data = JSON.parse(raw) as ChatResponse;
-  if (!data || typeof data.reply !== 'string' || data.reply.length > 1600 || !data.reply.trim()) {
+  if (!data || typeof data.reply !== 'string') {
     throw new Error('回复内容无效');
   }
-  return { reply: data.reply.trim(), uiEffect: validateEffect(data.uiEffect), ambient: data.ambient === true };
+  // Only the outer, validated local relay response may select a scene.
+  return { reply: unpackReply(data.reply).reply, uiEffect: validateEffect(data.uiEffect), ambient: data.ambient === true };
+}
+
+interface ModelText extends ChatResponse {
+  title?: string;
+  content?: string;
+}
+
+// Providers can put prose before a fenced object, omit the closing fence or
+// even quote the whole envelope inside reply. Never render a protocol fragment.
+export function unpackReply(raw: string, writing: boolean = false, depth: number = 0): ChatResult {
+  if (depth > 2 || raw.length > 4096) throw new Error('回复内容无效');
+  const value = raw.trim().replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  const marker = value.search(/\x60{3}|\{\s*["'“]|\[\s*\{|^[{[]|<think>|["'“]?(?:uiEffect|reply|intensity|duration|scene)["'”]?\s*[:：]/i);
+  let reply = (marker < 0 ? value : value.slice(0, marker)).trim();
+  let effect: Atmosphere | undefined = undefined;
+  if (marker >= 0 && !value.slice(marker).startsWith('<think>')) {
+    const object = value.indexOf('{', marker);
+    const end = value.lastIndexOf('}');
+    if (object >= 0 && end > object) {
+      try {
+        const parsed = JSON.parse(value.slice(object, end + 1)) as ModelText;
+        const inner = parsed.reply ?? (writing ? parsed.content : undefined);
+        if (typeof inner === 'string' && inner.trim()) {
+          const plain = unpackReply(inner, writing, depth + 1).reply;
+          const title = writing && typeof parsed.title === 'string' && /^[^{}\n\x60]{1,60}$/.test(parsed.title) ?
+            parsed.title.trim() + '\n' : '';
+          reply = title + plain;
+          if (!writing) effect = validateEffect(parsed.uiEffect);
+        } else if (reply && !writing) {
+          effect = validateEffect(parsed.uiEffect);
+        }
+      } catch {
+        // A broken suffix can be discarded only if we have readable prose.
+      }
+    } else if (marker === 0 && /^\x60{3}(?:text|markdown)?\s*\n/i.test(value)) {
+      reply = unpackReply(value.replace(/^\x60{3}(?:text|markdown)?\s*\n/i, '').replace(/\x60{3}$/, ''), writing, depth + 1).reply;
+    }
+  }
+  if (!reply || reply.length > 1600 || /^(?:json|[\s\x60{}[\],:"]+)$/i.test(reply) ||
+    /\x60{3}|\{\s*["'“]|["'“]?(?:uiEffect|reply|intensity|duration)["'”]?\s*[:：]/i.test(reply)) {
+    throw new Error('回复内容无效');
+  }
+  return { reply: reply, uiEffect: effect };
+}
+
+export function historyReply(text: string): string {
+  try {
+    return unpackReply(text).reply;
+  } catch {
+    return '这条回复未完整保存。';
+  }
 }
 
 export function chatFailure(status: number): string {

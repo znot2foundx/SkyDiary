@@ -75,6 +75,27 @@ export default function providerTest() {
       expect(providerFailure(402).includes('余额')).assertTrue();
       expect(providerFailure(504).includes('超时')).assertTrue();
     });
+    it('plainTextWithCodeFenceFromDeepSeekDoesNotLeakIntoBubbles', 0, () => {
+      const sentence = '好，那就一起看场雪吧。';
+      const obj = '{"reply":"好，那就一起看场雪吧。","uiEffect":{"type":"snowfall","duration":20,"intensity":0.6}}';
+      for (const content of [obj, '\x60\x60\x60json\n' + obj + '\n\x60\x60\x60', sentence + '\n\n\x60\x60\x60json\n' + obj, sentence + obj]) {
+        const answer = completionResult(completion(content), false, '我想看看雪');
+        expect(answer.reply).assertEqual(sentence);
+        expect(answer.uiEffect?.type).assertEqual('snowfall');
+        expect(answer.uiEffect?.duration).assertEqual(20);
+        expect(completionResult(completion(content), true, '').reply).assertEqual(sentence);
+        expect(completionResult(completion(content), true, '').uiEffect === undefined).assertTrue();
+      }
+    });
+    it('malformedMetadataNeverAppearsAsAnAnswer', 0, () => {
+      expect(completionResult(completion('好呀\n\x60\x60\x60json\n{"reply":'), false, '你好').reply).assertEqual('好呀');
+      expect(completionResult(completion('{"reply":"换个{颜色}吧"}'), false, '嗯').reply).assertEqual('换个{颜色}吧');
+      let rejected = 0;
+      for (const content of ['{"uiEffect":{"type":"snowfall"}}', '\x60\x60\x60json\n{"reply":', '{"reply":123}', '{"reply":" "}', '["reply"]']) {
+        try { completionResult(completion(content), false, '问候'); } catch { rejected++; }
+      }
+      expect(rejected).assertEqual(5);
+    });
     it('incompleteResultsAreRejectedAndErrorsAreReadable', 0, () => {
       let bad = 0;
       for (const raw of ['{}', completion('  '), completion('好').replace('stop', 'length'), completion('答'.repeat(1601))]) {
