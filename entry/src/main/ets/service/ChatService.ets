@@ -1,7 +1,7 @@
 import { http } from '@kit.NetworkKit';
 import { ProviderConfig } from '../model/Provider';
 import { CompatibleService } from './CompatibleService';
-import { ChatResult, chatFailure, describeModel, readChatResponse } from '../model/Chat';
+import { ChatRequest, ChatResult, chatFailure, describeModel, readChatResponse, semanticReply } from '../model/Chat';
 
 // 模拟器回环端口经 hdc rport 转到开发机。离线时不切换到第三方服务。
 const ADDRESS: string = 'http://127.0.0.1:18763/api/';
@@ -41,7 +41,11 @@ export class ChatService {
 
   async chat(body: string, config?: ProviderConfig): Promise<ChatResult> {
     if (config) return this.compatible.run(config, body, false);
-    return this.request(body, 'chat');
+    const result = await this.request(body, 'chat');
+    const input = JSON.parse(body) as ChatRequest;
+    const resolved = semanticReply(result, input.messages[input.messages.length - 1].content, input.source);
+    if (resolved) return resolved;
+    return { reply: result.reply, uiEffect: result.uiEffect, ambient: result.ambient };
   }
 
   private async request(body: string, endpoint: string): Promise<ChatResult> {

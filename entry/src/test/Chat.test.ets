@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { ChatTurn, chatFailure, chatPayload, describeModel, readReply, journalPayload, historyReply } from '../main/ets/model/Chat';
+import { ChatTurn, chatFailure, chatPayload, describeModel, readReply, journalPayload, historyReply, journalReply } from '../main/ets/model/Chat';
 import { completionBody } from '../main/ets/model/Provider';
 import { ConversationBook } from '../main/ets/model/Conversation';
 
@@ -61,6 +61,32 @@ export default function chatTest() {
       const payload = journalPayload([t], '继续', '本次分享的片段', true);
       expect(payload.includes('此前分享的片段')).assertFalse();
       expect(payload.includes('本次分享的片段')).assertTrue();
+    });
+    it('sharingCannotAskForAnAlreadyConfirmedPassage', 0, () => {
+      const text = '午饭没找到。后来才看见门边的保温袋。';
+      const reply = journalReply('我想和你分享这一段', '好，我听着呢，是哪一段？', text);
+      expect(reply.includes('哪一段')).assertFalse();
+      expect(reply.includes('保温袋')).assertTrue();
+      const answer = '你绕回门口才发现那只保温袋，难怪会觉得好气又好笑。';
+      expect(journalReply('刚刚发你了啊', answer, text)).assertEqual(answer);
+    });
+    it('factRecallChecksTheActualPassageAndRejectsInventedLocations', 0, () => {
+      const text = '手机落在宿舍。在门口转了两圈，蓝色保温袋就靠在花盆旁。饭凉了。';
+      const answer = journalReply('蓝色保温袋最后在哪里？', '保温袋塞到了床底下。', text);
+      expect(answer.includes('花盆')).assertTrue();
+      expect(answer.includes('床底')).assertFalse();
+      expect(journalReply('还记得手机在哪儿吗', '「手机落在宿舍」', text).includes('宿舍')).assertTrue();
+      expect(journalReply('你觉得哪里值得接着写', '从门口写起吧。', text)).assertEqual('从门口写起吧。');
+    });
+    it('newPassageDoesNotMixOldQuestionsIntoTheNextOne', 0, () => {
+      const before = new ChatTurn('旧问题', '旧回答', 1);
+      before.excerpt = '上次内容';
+      const current = new ChatTurn('新问题', '新回答', 2);
+      current.excerpt = '本次内容';
+      const next = journalPayload([before, current], '接着说', '本次内容', true);
+      expect(next.includes('旧问题')).assertFalse();
+      expect(next.includes('新回答')).assertTrue();
+      expect(journalPayload([before], '接着说', '本次内容', true).includes('旧回答')).assertFalse();
     });
     it('onlySendsWhitelistedChatFields', 0, () => {
       const raw = chatPayload([new ChatTurn('散步', '去哪儿？', 123456789)], '  湖边  ');

@@ -4,6 +4,7 @@ import { Atmosphere, RESET, STARRY_SKY, SUNSHINE, SNOWFALL, THUNDERSTORM, MIST, 
   FIREFLIES, METEORS, LANTERNS, RAINBOW, ACCENTS, requestedAccent, retouch, detailChange, moodEffect,
   FOREST, COAST, CELEBRATION, BLOSSOM, SUNSET, ambientScene, quietMessage, feelingScene, explicitScene, pacing, adjustment } from '../model/Atmosphere';
 import { Theme } from '../constants/Theme';
+import { stayStill, supportType } from '../model/Support';
 
 @ObservedV2
 export class AtmosphereViewModel {
@@ -122,8 +123,13 @@ export class AtmosphereViewModel {
   }
 
   respond(ticket: number, text: string, suggested?: Atmosphere, ambient: boolean = false,
-    now: number = Date.now()): Atmosphere | undefined {
+    now: number = Date.now(), support?: string): Atmosphere | undefined {
     if (!this.automatic || ticket !== this.revision) return undefined;
+    if (ambient && supportType(support) && !explicitScene(text) && !adjustment(text) && !detailChange(text) && !pacing(text)) {
+      if (stayStill(text) || !suggested || support === 'none' || suggested.type === THUNDERSTORM ||
+        suggested.type === RESET) return undefined;
+      return this.playResponse(ticket, suggested, now, true);
+    }
     if (quietMessage(text)) return undefined;
     const direct = explicitScene(text);
     const accent = requestedAccent(text);
@@ -161,16 +167,23 @@ export class AtmosphereViewModel {
     const feeling = feelingScene(text) || (ambient && suggested &&
       ([CELEBRATION, BLOSSOM, FOREST, COAST].includes(suggested.type) || ACCENTS.includes(suggested.type)) ? suggested.type : '');
     if (feeling) {
-      // An unmistakable change in tone can replace an automatic scene, never a manual one.
-      if (now < this.mutedUntil || (this.current && !this.lastAuto)) return undefined;
-      if (this.lastAuto === feeling && now - this.lastAutoAt < 60000) return undefined;
-      if (this.lastAuto && now - this.lastAutoAt < 2500) return undefined;
-      this.quietUntil = 0;
-      this.finish();
-      return this.accept(ticket, moodEffect(feeling, suggested), true, now);
+      return this.playResponse(ticket, moodEffect(feeling, suggested), now, false);
     }
     if (suggested) return this.accept(ticket, suggested, true, now);
     return cue ? this.accept(ticket, new Atmosphere(cue, 15, 0.82), true, now) : undefined;
+  }
+
+  private playResponse(ticket: number, effect: Atmosphere, now: number, semantic: boolean): Atmosphere | undefined {
+    const safe = validateEffect(effect);
+    if (!safe || now < this.mutedUntil || (this.current && !this.lastAuto)) return undefined;
+    const key = semantic ? safe.type + '/' + safe.accent : safe.type;
+    if (this.lastAuto === key && now - this.lastAutoAt < (semantic ? 22000 : 60000)) return undefined;
+    if (this.lastAuto && now - this.lastAutoAt < 2500) return undefined;
+    this.quietUntil = 0;
+    this.finish();
+    const applied = this.accept(ticket, safe, true, now);
+    if (applied) this.lastAuto = key;
+    return applied;
   }
 
   dismiss(): void {

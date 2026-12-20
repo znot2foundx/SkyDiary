@@ -1,7 +1,11 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { ProviderConfig, completionBody, completionResult, providerFailure, TRIAL_MESSAGE } from '../main/ets/model/Provider';
-import { chatPayload } from '../main/ets/model/Chat';
+import { chatPayload, journalPayload, ChatTurn, ChatMessage } from '../main/ets/model/Chat';
 import { writingPayload } from '../main/ets/model/Writing';
+
+interface Transcript {
+  messages: ChatMessage[];
+}
 
 function completion(text: string): string {
   return '{"choices":[{"message":{"content":' + JSON.stringify(text) + '},"finish_reason":"stop"}]}';
@@ -9,6 +13,53 @@ function completion(text: string): string {
 
 export default function providerTest() {
   describe('Provider', () => {
+    it('confirmedExcerptIsAdjacentToCurrentQuestionAfterHistory', 0, () => {
+      const previous = new ChatTurn('上一句', '上一次回答', 1);
+      const raw = journalPayload([previous], '我想和你分享这一段', '保温袋在【花盆】旁。', true);
+      const input = JSON.parse(completionBody('deepseek-flash', raw, false, true)) as Transcript;
+      expect(input.messages.length).assertEqual(4);
+      expect(input.messages[2].content).assertEqual('上一次回答');
+      expect(input.messages[3].content.includes('保温袋在［花盆］旁')).assertTrue();
+      expect(input.messages[3].content.includes('我想和你分享这一段')).assertTrue();
+      expect(input.messages[0].content.includes('support')).assertTrue();
+    });
+    it('semanticSupportDoesNotNeedKeywordMatchesOrExplicitVisuals', 0, () => {
+      const terms = ['comfort', 'encourage', 'praise', 'celebrate'];
+      const styles = ['fireflies', 'paper_planes', 'gold_stars', 'fireworks'];
+      const messages = ['鞋都没脱就缩在玄关坐了半个小时。', '报名表放了三天，笔都拿起来又放下。',
+        '整条走廊都没人，还是把捡到的饭卡送到失物招领处了。', '下周一可以去报到了！'];
+      for (let i = 0; i < terms.length; i++) {
+        const raw = completion('{"reply":"在听呢。","support":"' + terms[i] + '"}');
+        const result = completionResult(raw, false, messages[i]);
+        expect(result.uiEffect?.accent).assertEqual(styles[i]);
+        expect(result.ambient).assertTrue();
+        expect(result.reply).assertEqual('在听呢。');
+      }
+    });
+    it('compatibleResponsesUseChineseEnglishAndPlainTextWithoutLeakingControlFields', 0, () => {
+      const prompt = completionBody('custom-model', chatPayload([], '今天的事'), false);
+      expect(prompt.includes('support')).assertTrue();
+      const fixtures = ['{"support":"鼓励","reply":"试试看吧。"}', '{"回应方式":"鼓励","reply":"我在呢。"}',
+        '{"support":"encouragement","reply":"有我在。"}', '先走一小步，我陪你。'];
+      for (const fixture of fixtures) {
+        const result = completionResult(completion(fixture), false, '草稿箱里还躺着那封信。');
+        expect(result.uiEffect?.accent).assertEqual('paper_planes');
+        expect(result.reply.includes('鼓励')).assertFalse();
+      }
+      expect(completionResult(completion('我陪你。\n回应方式：表扬'), false, '在吗').reply).assertEqual('我陪你。');
+      expect(completionResult(completion('真替你高兴！'), false, '只是转述别人的话。').uiEffect === undefined).assertTrue();
+    });
+    it('semanticSupportDoesNotOverrideFactsSafetyOrIntent', 0, () => {
+      const raw = completion('{"reply":"我在。","support":"celebrate","uiEffect":{"type":"thunderstorm"}}');
+      for (const t of ['先听我说', '别换背景，我收到通知了', '又落选了', '还在等面试结果', '帮忙翻译这句话']) {
+        expect(completionResult(raw, false, t).uiEffect?.type !== 'celebration').assertTrue();
+      }
+      expect(completionResult(raw, false, '想看雪').uiEffect?.type).assertEqual('snowfall');
+      expect(completionResult(raw, false, '我想和你分享这一段', '', '我没能通过考试。').uiEffect === undefined).assertTrue();
+      expect(completionResult(raw, true, '写一封信').uiEffect === undefined).assertTrue();
+      expect(completionResult(completion('{"reply":"我在。","support":"bad"}'), false, '嗯').uiEffect === undefined).assertTrue();
+      expect(completionResult(completion('我在。\n"support":"celebrate"'), false, '嗯').reply).assertEqual('我在。');
+    });
     it('providerCanComposeAnUnrequestedSceneForASubtlePersonalMoment', 0, () => {
       const raw = completion('{"reply":"他还记得呀。","uiEffect":{"type":"sunset","accent":"fireflies","warmth":0.5,"density":0.4}}');
       const result = completionResult(raw, false, '没想到他还记得，我心里一下子软了。');

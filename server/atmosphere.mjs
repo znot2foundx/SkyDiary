@@ -31,7 +31,7 @@ export function keepScene(text) {
 
 // A request to listen or stop always wins. Never turn a loss into confetti.
 export function quietMessage(text) {
-  return /(?:不用|不要|别|不想|不需要|不必|不再|禁止|不)(?:再|给我|帮我)?(?:换|调|变|动|改|放|来|庆祝|安慰|开|撒|加|切换|更换|特效|动画)|保持原样|(?:背景|画面|特效|氛围)(?:就)?(?:不变|不换|别动|照旧)|先听|只听|只想说说|只是转述|不要特效|不想看到|不要任何特效|别打扰|只想倾诉|听我说就好|(?:不想|不要|不需要|别)(?:被|你)?(?:抱|哄|安慰|恭喜|祝贺)|(?:不再|并不|没有|没那么|不觉得|不怎么|不是很|不算)(?:失落|委屈|沮丧|难过|失望)|安静听|不要打扰|仅文字|只要文字|预报|翻译|写一|造句|如果|假如|希望能|想起|[“「『"]|危险|自杀|轻生|自残|不想活|去世|过世|离世|丧事|救命/.test(text);
+  return /(?:不用|不要|别|不想|不需要|不必|不再|禁止|不)(?:再|给我|帮我)?(?:换|调|变|动|改|放(?!弃)|来|庆祝|安慰|开(?!心)|撒|加|切换|更换|特效|动画)|保持原样|(?:背景|画面|特效|氛围)(?:就)?(?:不变|不换|别动|照旧)|先听|只听|只想说说|只是转述|不要特效|不想看到|不要任何特效|别打扰|只想倾诉|听我说就好|(?:不想|不要|不需要|别)(?:被|你)?(?:抱|哄|安慰|恭喜|祝贺)|(?:不再|并不|没有|没那么|不觉得|不怎么|不是很|不算)(?:失落|委屈|沮丧|难过|失望)|安静听|不要打扰|仅文字|只要文字|预报|翻译|写一|造句|如果|假如|希望能|想起|[“「『"]|危险|自杀|轻生|自残|不想活|去世|过世|离世|丧事|救命/.test(text);
 }
 
 export function feelingScene(text) {
@@ -53,6 +53,16 @@ export function feelingScene(text) {
 }
 
 const highlights = ['fireflies', 'rainbow', 'lanterns', 'meteors'];
+export const supportLabels = Object.freeze({"安慰":"comfort","鼓励":"encourage","表扬":"praise","恭喜":"celebrate","失落":"disappointment","暖意":"tender","释然":"relief","思念":"miss","憧憬":"hope","休息":"rest","普通":"none"});
+export const supportKinds = Object.values(supportLabels);
+export const supportGuide = '你擅长阅读中文对话，判断对方此刻最需要的回应。给最后一条消息选择最贴合的回应。事情做得好、默默付出、善意或进步选表扬；得到喜讯、获胜、录取和有了好结果选恭喜；犹豫、不敢开始、缺信心或怕失败选鼓励；受伤、委屈、独自强撑选安慰；努力落空选失落；被惦记选暖意；问题解决松口气选释然；想家选思念；对未来期待选憧憬；需要缓一缓选休息；问知识、普通生活琐事、纯事实、没把握选普通。你是晴空，给对方回一条贴心的消息。请用三四句自然的口语，接住真实发生的具体事情和转折。只依据对方的文字，不要擅自想象或续写情节，不增加对方未提及的人、物、动作、感官或回忆，不做心理分析。日记已附上时要直接聊其中的细节，不反问哪一段。';
+
+// A story or a follow-up need not contain any preselected mood words.
+// Manual requests and listening-only messages stay outside the gesture classifier.
+export function classifyTurn(text) {
+  return !!text && !visualRequest(text) && !keepScene(text) &&
+    !/先听|只听|听我说就好|只想倾诉|别打扰|只要文字|不要特效|不需要特效|翻译|造句|预报|自杀|自残|轻生|救命|去世|不想活/.test(text);
+}
 const automatic = ['success', 'comfort', 'disappointment', 'ambient', 'association', 'breathe', ...highlights.map(v => 'auto_' + v)];
 function intent(text) {
   if (quietMessage(text) && !/不要特效|别再下雨/.test(text)) return;
@@ -72,6 +82,7 @@ function intent(text) {
   if (/^(?:晴空[，, ]*)?(?:请|帮我|可以)?(?:让|把)?(?:动画|画面|背景|彩带|花瓣|树叶|雨丝|雪花|海浪|它)?(?:飘得|落得|动得|调得|变得|再)?(?:再|更|多|再多)?(?:慢|快|留|保持|看|久|停留)(?:一?点儿?|一些|一会儿?|久一点)(?:吧|呀|吗|呢)?[。！!？?]*$/.test(text)) return 'adjust';
   if (/^(?:晴空[，, ]*)?(?:请|帮我|可以|能不能)?(?:让|把)?(?:背景|色调|光线|画面|颜色|天色|这里|它|萤火虫|流星|天灯|灯笼|花瓣|雪花|彩带|粒子)?(?:调得|调|变得|变|飘得)?(?:再|更|稍微)?(?:暖|暖和|冷|凉|多|少|密|稀|稀疏|密集|快|慢)(?:一?点儿?|一些)(?:吧|呀|吗|呢)?[。！!？?]*$/.test(text) ||
     /^(?:收起|去掉|关掉|移除)(?:这些|那些)?(?:萤火虫|天灯|流星|灯笼|彩虹|点缀)/.test(text)) return 'adjust';
+  if (/^(?:晴空[，, ]*)?(?:请|可以|帮我|能不能)?(?:加|换成|去掉|收起|移除|放|想看|点亮|撒|让|把)?(?:几架|一些|点|这些|那些)?(?:纸飞机|烟花|小金星|金星星)(?:再?[快慢多少]一?点)?[。！!？?]*$/.test(text)) return 'adjust';
   const light = text.match(/(?:想看|想要|看看|陪我看|给我|来|换成|加|放|点亮|撒|飘|画|背景|画面)[^，。！？,!?]{0,14}?(萤火虫|萤火|流星|天灯|孔明灯|灯笼|彩虹)/);
   if (light && !/电影|介绍|是什么/.test(text)) {
     if (light[1].includes('萤')) return 'fireflies';

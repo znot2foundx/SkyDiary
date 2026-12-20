@@ -14,6 +14,10 @@ export const RAINBOW: string = 'rainbow';
 export const LANTERNS: string = 'lanterns';
 export const METEORS: string = 'meteors';
 export const ACCENTS: string[] = [FIREFLIES, RAINBOW, LANTERNS, METEORS];
+export const PLANES: string = 'paper_planes';
+export const STARS: string = 'gold_stars';
+export const BURSTS: string = 'fireworks';
+const LIGHTS: string[] = ACCENTS.concat([PLANES, STARS, BURSTS]);
 export const RESET: string = 'reset';
 export const PREVIEW_SECONDS: number = 15;
 
@@ -51,7 +55,7 @@ export function validateEffect(input?: EffectSuggestion): Atmosphere | undefined
     Object.keys(input).some((key: string) => !['type', 'duration', 'intensity', 'accent', 'warmth', 'density'].includes(key))) return undefined;
   if (![SUNSHINE, LIGHT_RAIN, STARRY_SKY, SNOWFALL, THUNDERSTORM, MIST, BLOSSOM, FOREST, COAST,
     CELEBRATION, SUNSET, FIREFLIES, RAINBOW, LANTERNS, METEORS, RESET].includes(input.type)) return undefined;
-  if (input.accent !== undefined && input.accent !== '' && !ACCENTS.includes(input.accent)) return undefined;
+  if (input.accent !== undefined && input.accent !== '' && !LIGHTS.includes(input.accent)) return undefined;
   const warmth = input.warmth === undefined ? 0 : input.warmth;
   const density = input.density === undefined ? 0.65 : input.density;
   if (!Number.isFinite(warmth) || !Number.isFinite(density)) return undefined;
@@ -87,7 +91,7 @@ export function sceneForEffect(type: string, live: string): string {
 }
 
 export function pacing(text: string): string {
-  const phrase = text.trim().replace(/^(?:晴空[，, ]*)?(?:请|帮我|可以)?(?:让|把)?(?:动画|画面|背景|萤火虫|流星|天灯|灯笼|彩带|花瓣|树叶|雨丝|雪花|海浪|它)?(?:飘得|落得|动得|调得|变得|再)?/, '')
+  const phrase = text.trim().replace(/^(?:晴空[，, ]*)?(?:请|帮我|可以)?(?:让|把)?(?:动画|画面|背景|纸飞机|金星星|小金星|烟花|萤火虫|流星|天灯|灯笼|彩带|花瓣|树叶|雨丝|雪花|海浪|它)?(?:飘得|落得|动得|调得|变得|再)?/, '')
     .replace(/(?:吧|呀|吗|呢)?[。！!？?]*$/, '');
   if (/^(?:再|更)?慢(?:一?点儿?|一些)$/.test(phrase)) return 'slower';
   if (/^(?:再|更)?快(?:一?点儿?|一些)$/.test(phrase)) return 'faster';
@@ -105,8 +109,11 @@ export function adjustment(text: string): number {
 
 export function requestedAccent(text: string): string {
   if (quietMessage(text) || /不要|不用|不想|不喜欢|看见|看到|别|明天|想知道|怎么|写|画法|是什么|介绍|电影|昨晚/.test(text)) return '';
-  const match = text.match(/(?:想看|想要|看看|看一|陪我看|给我|来|换成|加|放|点亮|撒|飘|画|背景|画面)[^，。！？,!?]{0,14}?(萤火虫|萤火|流星|天灯|孔明灯|灯笼|彩虹)/);
+  const match = text.match(/(?:想看|想要|看看|看一|陪我看|给我|来|换成|加|放|点亮|撒|飘|画|背景|画面)[^，。！？,!?]{0,14}?(纸飞机|金星星|小金星|烟花|萤火虫|萤火|流星|天灯|孔明灯|灯笼|彩虹)/);
   if (!match) return '';
+  if (match[1] === '纸飞机') return PLANES;
+  if (match[1] === '烟花') return BURSTS;
+  if (match[1].includes('金星')) return STARS;
   if (match[1].includes('萤')) return FIREFLIES;
   if (match[1].includes('流星')) return METEORS;
   if (match[1].includes('彩虹')) return RAINBOW;
@@ -115,13 +122,15 @@ export function requestedAccent(text: string): string {
 
 export function detailChange(text: string): string {
   if (quietMessage(text)) return '';
+  const accent = requestedAccent(text);
+  if ([PLANES, STARS, BURSTS].includes(accent) && !/森林|海边|海岸|星空|樱花|晚霞|雪景|树林|夕阳|暖阳|薄雾/.test(text)) return 'accent';
   const phrase = text.trim().replace(/^(?:晴空[，, ]*)?(?:请|帮我|可以|能不能)?(?:让|把)?(?:背景|色调|光线|画面|颜色|天色|这里|它)?(?:调得|调|变得|变)?/, '')
     .replace(/(?:吧|呀|吗|呢)?[。！!？?]*$/, '');
   if (/^(?:再|更|稍微)?(?:暖|暖和)(?:一?点儿?|一些)$/.test(phrase)) return 'warmer';
   if (/^(?:再|更|稍微)?(?:冷|凉|冷淡)(?:一?点儿?|一些)$/.test(phrase)) return 'cooler';
-  if (/^(?:萤火虫|萤火|流星|天灯|孔明灯|灯笼|粒子|星光|彩带|花瓣|雪花|树叶)?(?:再|更|稍微)?(?:多|密|密集)(?:一?点儿?|一些)$/.test(phrase)) return 'more';
-  if (/^(?:萤火虫|萤火|流星|天灯|孔明灯|灯笼|粒子|星光|彩带|花瓣|雪花|树叶)?(?:再|更|稍微)?(?:少|稀|稀疏)(?:一?点儿?|一些)$/.test(phrase)) return 'less';
-  if (/^(?:去掉|收起|关掉|移除)(?:这些|那些)?(?:萤火虫|萤火|流星|天灯|孔明灯|灯笼|彩虹|点缀)$/.test(phrase)) return 'remove';
+  if (/^(?:纸飞机|金星星|小金星|烟花|萤火虫|萤火|流星|天灯|孔明灯|灯笼|粒子|星光|彩带|花瓣|雪花|树叶)?(?:再|更|稍微)?(?:多|密|密集)(?:一?点儿?|一些)$/.test(phrase)) return 'more';
+  if (/^(?:纸飞机|金星星|小金星|烟花|萤火虫|萤火|流星|天灯|孔明灯|灯笼|粒子|星光|彩带|花瓣|雪花|树叶)?(?:再|更|稍微)?(?:少|稀|稀疏)(?:一?点儿?|一些)$/.test(phrase)) return 'less';
+  if (/^(?:去掉|收起|关掉|移除)(?:这些|那些)?(?:纸飞机|金星星|小金星|烟花|萤火虫|萤火|流星|天灯|孔明灯|灯笼|彩虹|点缀)$/.test(phrase)) return 'remove';
   return '';
 }
 
@@ -136,7 +145,7 @@ export function retouch(source: Atmosphere, action: string, accent: string = '')
 }
 
 export function moodEffect(type: string, proposed?: Atmosphere): Atmosphere {
-  if (type === CELEBRATION) return new Atmosphere(type, 5, 1);
+  if (type === CELEBRATION) return new Atmosphere(type, 5, 1, BURSTS);
   if (ACCENTS.includes(type)) {
     const tone = type === METEORS ? -0.28 : (type === RAINBOW ? 0.12 : 0.32);
     return new Atmosphere(type, 20, 0.96, type, tone, 0.7);
@@ -154,7 +163,7 @@ export function explicitScene(text: string): string {
   if (/不要|别|不想|不用|不必|不需要|不喜欢|会不会|明天|预报|翻译|复述|造句|写一|写首|想起|[“「『"]/.test(text)) return '';
   if (/恢复原样|恢复默认|换回原来|恢复原来|关闭特效|关掉氛围|跟随天气|换回实况|关掉彩带|停下特效/.test(text)) return RESET;
   const star = requestedAccent(text);
-  if (star && !/森林|海边|海岸|星空|樱花|晚霞|雪景|树林|夕阳|暖阳|薄雾/.test(text)) return star;
+  if (star && ACCENTS.includes(star) && !/森林|海边|海岸|星空|樱花|晚霞|雪景|树林|夕阳|暖阳|薄雾/.test(text)) return star;
   const special = text.match(/(?:看|听|想去|想要|给我|带我|陪我|帮我|一起|来|放|换|加|撒|变成|调成|切到|让这里|背景|页面|画面)[^，。！？,!?]{0,12}?(彩带|彩纸|礼花|庆祝|落樱|樱花|花瓣|花雨|森林|树林|绿叶|落叶|海边|海岸|海浪|海面|大海|看海|晚霞|夕阳|日落|黄昏|暖色|深蓝)/);
   if (special) {
     const name = special[1];
@@ -180,7 +189,7 @@ export function explicitScene(text: string): string {
 
 // A request to listen or stop always wins. Never turn a loss into confetti.
 export function quietMessage(text: string): boolean {
-  return /(?:不用|不要|别|不想|不需要|不必|不再|禁止|不)(?:再|给我|帮我)?(?:换|调|变|动|改|放|来|庆祝|安慰|开|撒|加|切换|更换|特效|动画)|保持原样|(?:背景|画面|特效|氛围)(?:就)?(?:不变|不换|别动|照旧)|先听|只听|只想说说|只是转述|不要特效|不想看到|不要任何特效|别打扰|只想倾诉|听我说就好|(?:不想|不要|不需要|别)(?:被|你)?(?:抱|哄|安慰|恭喜|祝贺)|(?:不再|并不|没有|没那么|不觉得|不怎么|不是很|不算)(?:失落|委屈|沮丧|难过|失望)|安静听|不要打扰|仅文字|只要文字|预报|翻译|写一|造句|如果|假如|希望能|想起|[“「『"]|危险|自杀|轻生|自残|不想活|去世|过世|离世|丧事|救命/.test(text);
+  return /(?:不用|不要|别|不想|不需要|不必|不再|禁止|不)(?:再|给我|帮我)?(?:换|调|变|动|改|放(?!弃)|来|庆祝|安慰|开(?!心)|撒|加|切换|更换|特效|动画)|保持原样|(?:背景|画面|特效|氛围)(?:就)?(?:不变|不换|别动|照旧)|先听|只听|只想说说|只是转述|不要特效|不想看到|不要任何特效|别打扰|只想倾诉|听我说就好|(?:不想|不要|不需要|别)(?:被|你)?(?:抱|哄|安慰|恭喜|祝贺)|(?:不再|并不|没有|没那么|不觉得|不怎么|不是很|不算)(?:失落|委屈|沮丧|难过|失望)|安静听|不要打扰|仅文字|只要文字|预报|翻译|写一|造句|如果|假如|希望能|想起|[“「『"]|危险|自杀|轻生|自残|不想活|去世|过世|离世|丧事|救命/.test(text);
 }
 
 export function feelingScene(text: string): string {

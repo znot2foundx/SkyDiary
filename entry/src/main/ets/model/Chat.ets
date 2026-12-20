@@ -1,4 +1,5 @@
-import { Atmosphere, EffectSuggestion, validateEffect } from './Atmosphere';
+import { Atmosphere, EffectSuggestion, validateEffect, explicitScene, adjustment, pacing, detailChange } from './Atmosphere';
+import { supportType, supportEffect, replySupport, stayStill } from './Support';
 
 export const MAX_INPUT: number = 600;
 
@@ -34,16 +35,100 @@ export interface ChatRequest {
   source?: string;
 }
 
+export function sharingPassage(text: string): boolean {
+  return /分享这(?:一)?段|陪我读读|刚(?:刚|才)?(?:已经)?发(?:给)?你了|刚才那段|就是这(?:一)?段/.test(text);
+}
+
+// Restrict extractive answers to literal recall, never advice or open discussion.
+export function journalFactQuestion(text: string): boolean {
+  return !/你觉得|怎么看|为什么|怎么写|建议|灵感|想象|假如|如果|想聊|你喜欢|感受|不管|无论|我还记得/.test(text) &&
+    /[？?吗呢]|还记得|记不记得|告诉我|帮我找|在哪里|在哪儿|什么地方|叫什么|是谁/.test(text) &&
+    /还记得|记不记得|在哪里|在哪儿|在哪[个座家条]|什么地方|哪里|哪儿|几[次天圈点本个张岁]|多少钱|多少[次天本个张岁]|叫什么|是哪[个天家位]|是谁|什么颜色/.test(text);
+}
+
+function recallReply(source: string, answer: string, question: string): string {
+  const plain = answer.trim().replace(/^[「“"]|[」”"。！？]+$/g, '');
+  if (plain && source.includes(plain) && !/[{}\x60]|uiEffect|"support"/.test(plain)) return answer;
+  const quotes = answer.match(/[「“][^」”\n]+[」”]/g) ?? [];
+  const grounded = quotes.map((q: string) => q.slice(1, -1)).filter((q: string) =>
+    q.length >= 2 && !/[{}\x60]|uiEffect|"support"/.test(q) && source.includes(q));
+  if (grounded.length === quotes.length && grounded.length > 0 && !/又|还有|分别|以及/.test(question)) {
+    return '你写的是「' + grounded.join('」「') + '」。';
+  }
+  if (/没(?:有)?(?:写|说|提到)|未提及|不确定|没法确定/.test(answer)) return '这一点，单看你分享的这段还没法确定。';
+  // A weaker model may invent a location. Prefer the author's own sentence.
+  const fragments = source.split(/[。！？\n]/).map((s: string) => s.trim())
+    .filter((s: string) => s.length >= 2 && s.length <= 140 && !/[{}`]|uiEffect|"support"/.test(s));
+  const matches = fragments.filter((s: string) => {
+    for (let i = 1; i < s.length; i++) {
+      const pair = s.slice(i - 1, i + 1);
+      if (!/[，。！、\s]/.test(pair) && !/我在|我的|我把|后来|最后|那个|这个|时候|那天/.test(pair) &&
+        (question.includes(pair) || answer.includes(pair))) return true;
+    }
+    return false;
+  });
+  if (matches.length && matches.length <= 3 && matches.join('').length <= 180) {
+    return '这一页里写的是「' + matches.join('。') + '」。';
+  }
+  return '这一点，单看你分享的这段还没法确定。';
+}
+
+// A model can still ask for a passage it just received. Keep a useful response,
+// or acknowledge the actual authorized words without requesting another upload.
+export function journalReply(question: string, answer: string, source: string): string {
+  const text = listeningReply(question, answer);
+  if (!source.trim()) return text;
+  const missing = /(?:是|想分享|指的|指|发的|分享的)?哪(?:一|个)?段(?:日记|文字|内容)?[呢呀啊吗？?]|(?:发|贴|分享|复制|传)(?:出来|过来|给我|一下)(?:看看|吧|呀|好吗|吗|[。？?])|(?:没(?:有)?|还没|无法|看不|没能)(?:收到|看(?:到|见)|读到|到)(?:你|这|那|具体|日记|分享|摘录|原文|内容)/;
+  if (journalFactQuestion(question)) return recallReply(source, text, question);
+  if (!missing.test(text)) {
+    if (!sharingPassage(question)) return text;
+    const grounded = (text.match(/[^。！？!?\n]+[。！？!?]?/g) ?? []).filter((line: string) =>
+      !/这说明你|说明你|猜你|我觉得你一定|你肯定|你一定|你大概|大概没|下次记得|下回出门|下次出门/.test(line)).join('').trim();
+    return grounded.length >= 22 ? grounded : text;
+  }
+  const useful = (text.match(/[^。！？!?\n]+[。！？!?]?/g) ?? []).filter((line: string) => !missing.test(line)).join('').trim();
+  if (useful.length >= 22) return useful;
+  const lines = source.replace(/[\r\n]+/g, '。').split(/[。！？]+/).map((s: string) => s.trim())
+    .filter((s: string) => s.length > 0 && !/[{}\x60]|uiEffect|"support"/.test(s));
+  if (!lines.length) return '你刚刚分享的片段已经在这里了。我们就接着这一段聊。';
+  const last = lines[lines.length - 1];
+  const end = last.length > 38 ? '…' + last.slice(-36) : last;
+  const first = lines[0].length > 32 ? lines[0].slice(0, 31) + '…' : lines[0];
+  return lines.length > 1 ? '我读到了。开头你写「' + first + '」，读到最后的「' + end +
+    '」，我又回头看了一遍前面那句。你慢慢说，我在听。' : '我读到了，你写的是「' + end + '」。这句话我会记在这段对话里，你慢慢说。';
+}
+
 interface ChatResponse {
   reply: string;
+  support?: string;
   ambient?: boolean;
   uiEffect?: EffectSuggestion;
 }
 
 export interface ChatResult {
   reply: string;
+  support?: string;
   ambient?: boolean;
   uiEffect?: Atmosphere;
+}
+
+// Local and external models share the same decision path. Keep literal UI
+// commands and confirmations on the existing direct-control path.
+export function semanticReply(result: ChatResult, latest: string, source: string = ''): ChatResult | undefined {
+  if (explicitScene(latest) || adjustment(latest) || pacing(latest) || detailChange(latest) ||
+    /^(?:好|好的|好呀|好啊|好哇|好吧|可以|可以呀|行|行呀|嗯嗯|愿意|想看|想呀)[！!。~～]*$/.test(latest) ||
+    /(?:换|改|调|恢复|关闭|关掉|切换).{0,6}(?:背景|画面|特效|氛围|页面|实况)/.test(latest)) return undefined;
+  const selected = supportType(result.support);
+  const kind = selected && selected !== 'none' ? selected : replySupport(result.reply);
+  if (kind === 'comfort' && /这下可好|活该|笑死我了/.test(result.reply)) {
+    result.reply = '在我这里，你不用勉强自己笑，也不用急着把事情都讲清楚。你想说的时候我就听着，想先歇一会儿也好。';
+  }
+  const passage = sharingPassage(latest) ? source : '';
+  if (source && journalFactQuestion(latest)) return { reply: result.reply, support: 'none', ambient: true };
+  if (stayStill(latest) || (passage && stayStill(passage))) return { reply: result.reply, support: 'none', ambient: true };
+  if (!kind) return undefined;
+  const effect = supportEffect(kind, latest, result.uiEffect, passage);
+  return { reply: result.reply, support: effect ? kind : 'none', ambient: true, uiEffect: effect };
 }
 
 interface ModelProfile {
@@ -86,7 +171,16 @@ export function chatPayload(turns: ChatTurn[], raw: string): string {
 // A snapshot approved for this conversation is independent of the live editor.
 export function journalPayload(turns: ChatTurn[], raw: string, source: string, consent: boolean): string {
   if (!consent || !source.trim() || source.length > 1200) throw new Error('请先确认分享的片段');
-  const request: ChatRequest = { scene: 'journal_chat', messages: recentMessages(turns, raw, 4, 1800),
+  // Keep the visible thread intact. Exclude questions about a different passage
+  // when the author confirms a new selection in the same thread.
+  let start = 0;
+  for (let i = turns.length - 1; i >= 0; i--) {
+    if (turns[i].excerpt) {
+      start = turns[i].excerpt === source.trim() ? i : turns.length;
+      break;
+    }
+  }
+  const request: ChatRequest = { scene: 'journal_chat', messages: recentMessages(turns.slice(start), raw, 4, 1800),
     source: source.trim(), consent: true };
   return JSON.stringify(request);
 }
@@ -101,10 +195,12 @@ export function readChatResponse(raw: string): ChatResult {
     throw new Error('回复内容无效');
   }
   // Only the outer, validated local relay response may select a scene.
-  return { reply: unpackReply(data.reply).reply, uiEffect: validateEffect(data.uiEffect), ambient: data.ambient === true };
+  return { reply: unpackReply(data.reply).reply, uiEffect: validateEffect(data.uiEffect),
+    support: supportType(data.support), ambient: data.ambient === true };
 }
 
 interface ModelText extends ChatResponse {
+  回应方式?: string;
   title?: string;
   content?: string;
 }
@@ -119,9 +215,10 @@ export function unpackReply(raw: string, writing: boolean = false, depth: number
     const decoded = JSON.parse(value) as string;
     return unpackReply(decoded, writing, depth + 1);
   }
-  const marker = value.search(/\x60{3}|\{\s*\\?["'“]|\[\s*\{|^(?:\{|\[)|<think>|["'“]?(?:uiEffect|reply|intensity|duration|scene)["'”]?\s*[:：]/i);
+  const marker = value.search(/\x60{3}|\{\s*\\?["'“]|\[\s*\{|^(?:\{|\[)|<think>|["'“]?(?:uiEffect|support|回应方式|reply|intensity|duration|scene)["'”]?\s*[:：]/i);
   let reply = (marker < 0 ? value : value.slice(0, marker)).trim();
   let effect: Atmosphere | undefined = undefined;
+  let support: string | undefined = undefined;
   if (marker >= 0 && !value.slice(marker).startsWith('<think>')) {
     const object = value.indexOf('{', marker);
     const end = value.lastIndexOf('}');
@@ -135,8 +232,10 @@ export function unpackReply(raw: string, writing: boolean = false, depth: number
             parsed.title.trim() + '\n' : '';
           reply = title + plain;
           if (!writing) effect = validateEffect(parsed.uiEffect);
+          if (!writing) support = supportType(parsed.support ?? parsed.回应方式);
         } else if (reply && !writing) {
           effect = validateEffect(parsed.uiEffect);
+          support = supportType(parsed.support ?? parsed.回应方式);
         }
       } catch {
         // A broken suffix can be discarded only if we have readable prose.
@@ -146,10 +245,10 @@ export function unpackReply(raw: string, writing: boolean = false, depth: number
     }
   }
   if (!reply || reply.length > 1600 || /^(?:json|[\s\x60{}\[\],:"]+)$/i.test(reply) ||
-    /\x60{3}|\{\s*["'“]|["'“]?(?:uiEffect|reply|intensity|duration)["'”]?\s*[:：]/i.test(reply)) {
+    /\x60{3}|\{\s*["'“]|["'“]?(?:uiEffect|support|回应方式|reply|intensity|duration)["'”]?\s*[:：]/i.test(reply)) {
     throw new Error('回复内容无效');
   }
-  return { reply: reply, uiEffect: effect };
+  return { reply: reply, uiEffect: effect, support: support };
 }
 
 export function historyReply(text: string): string {

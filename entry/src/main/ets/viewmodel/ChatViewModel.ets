@@ -154,7 +154,7 @@ export class ChatViewModel {
       const thread = this.book.append(turn);
       const delta = adjustment(text);
       const continuingPaper = !!this.paperEffect && (delta !== 0 || !!pacing(text));
-      const effect = this.atmosphere.respond(ticket, text, result.uiEffect, result.ambient);
+      const effect = this.atmosphere.respond(ticket, text, result.uiEffect, result.ambient, Date.now(), result.support);
       this.paperEffect = continuingPaper || (!result.ambient && /日记|编辑器|稿纸|纸张/.test(text)) ? effect : undefined;
       this.pending = '';
       this.waiting = false;

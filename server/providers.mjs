@@ -1,7 +1,7 @@
 // The relay only uses Ollama. User-configured HTTPS requests go directly
 // from the device to the selected provider, never through this process.
 import { echoesUser, withExamples } from './prompts.mjs';
-import { scenes, sceneInstruction, sceneRequest, feelingScene } from './atmosphere.mjs';
+import { scenes, sceneInstruction, sceneRequest, classifyTurn, supportGuide, supportKinds, supportLabels } from './atmosphere.mjs';
 export const model = process.env.SKY_MODEL?.trim() || 'qwen:4b';
 
 export async function modelAvailable() {
@@ -16,7 +16,7 @@ function options(scene) {
   const short = scene === 'free_chat' || scene === 'excerpt';
   return {
     temperature: scene === 'polish' ? 0.25 : (scene === 'draft' ? 0.2 : (scene === 'letter' ? 0.22 : 0.55)),
-    maxTokens: short ? 220 : (scene === 'letter' ? 900 : 1750)
+    maxTokens: short ? 480 : (scene === 'letter' ? 900 : 1750)
   };
 }
 
@@ -40,15 +40,65 @@ function letterAnchors(material) {
   return slots.map(slot => [...new Set(slot)]);
 }
 
+// Keep the relay's routing input separate from the actual model transcript.
+// No quoted diary command becomes an actionable user message.
+function forModel(messages) {
+  if (!messages[1]?.content.startsWith('【本次日记摘录】') || messages.length < 3) return messages;
+  const last = messages.at(-1).content;
+  const instruction = /分享这(?:一)?段|陪我读读|刚(?:刚|才)?发(?:给)?你了|刚才那段/.test(last)
+    ? '\n日记已经附在上面。请直接聊里面的具体经历，联系两处细节，不要让我再发一次。' : '';
+  return [messages[0], ...messages.slice(2, -1), {
+    role: 'user', content: messages[1].content + '\n【此刻的话】' + last + instruction
+  }];
+}
+
+const semanticFormat = {
+  type: 'object',
+  properties: { 回应方式: { type: 'string', enum: Object.keys(supportLabels) }, reply: { type: 'string' } },
+  required: ['回应方式', 'reply'], additionalProperties: false
+};
+
+// ChatML and Ollama chat use the same task and the same ordered response fields.
+export function chatRequest(messages) {
+  const last = sceneRequest(messages);
+  const classify = classifyTurn(last);
+  const prepared = forModel(messages);
+  if (!classify) return { messages: prepared };
+  const journal = prepared !== messages;
+  const original = messages[0].content;
+  const direction = journal ? original + '普通的生活小插曲用普通，别夸大成就，不使用感叹、反问、波浪号或括号动作。只回应原文中发生的事。' :
+    /小办法|开头|一起看星星|只陪着听/.test(original) ? original : '';
+  if (journal && !/你觉得|怎么看|为什么|怎么写|建议|灵感|想象|假如|如果|想聊|你喜欢|感受|不管|无论|我还记得/.test(last) &&
+      /[？?吗呢]|还记得|记不记得|告诉我|帮我找|在哪里|在哪儿|什么地方|叫什么|是谁/.test(last) &&
+      /还记得|记不记得|在哪里|在哪儿|在哪[个座家条]|什么地方|哪里|哪儿|几[次天圈点本个张岁]|多少钱|多少[次天本个张岁]|叫什么|是哪[个天家位]|是谁|什么颜色/.test(last)) {
+    const instruction = '只查本次摘录，忽略历史回答里的推测。回应方式用普通。reply 只用「」逐字引用能回答问题的完整原句，没写就说没写。';
+    return { messages: [{ role: 'system', content: instruction }, ...prepared.slice(1)], format: semanticFormat };
+  }
+  return { messages: [{ role: 'system', content: supportGuide + direction }, ...prepared.slice(1)], format: semanticFormat };
+}
+
 // The installed Qwen3 4B template defaults to long responses. Use the model's
 // ChatML format with a constrained JSON reply, escaping reserved delimiters.
 export function qwenRequest(messages, scene) {
   const draft = scene === 'draft';
   const letter = scene === 'letter';
   const last = scene === 'free_chat' ? sceneRequest(messages) : '';
-  const guide = last ? sceneInstruction(last) : '';
-  const reaction = ['fireflies', 'rainbow', 'meteors', 'lanterns', 'coast'].includes(feelingScene(last)) &&
-    !messages[1]?.content.startsWith('【本次日记摘录】') && !/背景|页面|画面|带我去|想看|换成|怎么|建议/.test(last);
+  const interpret = classifyTurn(last);
+  const guide = last && !interpret ? sceneInstruction(last) : '';
+  if (scene === 'free_chat') {
+    const sample = interpret && messages.length === 2 && !/^[【<]|问答|翻译|怎么写|灵感|几点|多少|多久/.test(last);
+    messages = chatRequest(messages).messages;
+    // Only the first free-chat message needs a tone example. No sample facts
+    // enter a journal or a conversation with real preceding turns.
+    if (sample) messages = [messages[0],
+      { role: 'user', content: '我来回改了十遍简历，投递的页面开了又关。' },
+      { role: 'assistant', content: JSON.stringify({ 回应方式: '鼓励',
+        reply: '简历已经改过十遍了，到了投出去这一步，反而更难了吧。你可以先挑一个最想试试的岗位，不必一下子把所有选择都做完。慢慢来，我给你打气。' }) },
+      { role: 'user', content: '路上有人问路，我给他画了一张小地图。' },
+      { role: 'assistant', content: JSON.stringify({ 回应方式: '表扬',
+        reply: '我很喜欢你画地图这件事。路怎么走，光听一遍有时候真记不住。你多画的这张图，让问路的人随时能拿出来再看一眼，想得真周到。' }) },
+      ...messages.slice(1)];
+  }
   const fields = ['摘录一', '回信第一段', '摘录二', '回信第二段', '摘录三', '回信第三段'];
   let anchors;
   if (letter) {
@@ -66,7 +116,7 @@ export function qwenRequest(messages, scene) {
   const instruction = draft ? '请分别把短标题写进 title，第一人称正文写进 reply。不要在正文重复标题。' :
     letter ? '' :
     '只返回一个 JSON 对象，reply 字段是可以直接发给用户的中文正文。';
-  const lines = messages.map(({ role, content }, index) => {
+  const lines = messages.map(({ role, content }) => {
     if (!['user', 'assistant', 'system'].includes(role)) throw new Error('invalid_role');
     // Keep assistant examples in the same format as the constrained answer.
     if (role === 'assistant' && draft) {
@@ -75,21 +125,14 @@ export function qwenRequest(messages, scene) {
     } else if (role === 'assistant' && scene === 'polish') {
       content = JSON.stringify({ reply: content });
     }
-    // Separate the conversation from the decoration. A small model otherwise tends
-    // to invent objects related to the requested image and put them in the reply.
-    if (reaction && role === 'system') {
-      content = '你是晴空，擅长倾听朋友的分享。按事实自然接话，不写诗，不添加情节。用陈述句。对同一个人称呼“你”。' +
-        '没有事实依据的细节都不要提。按对方的语气选scene作为背景，不要在回复中提及背景。';
-    }
-    if (reaction && index === messages.length - 1) content += '\n只根据我刚说的这件事，给我一句理解我心情的回应，不问问题，不给建议。';
     const safe = content.replaceAll('<|', '＜|').replaceAll('|>', '|＞');
-    const format = role === 'system' && !reaction ? instruction + guide : '';
+    const format = role === 'system' && !interpret ? instruction + guide : '';
     return '<|im_start|>' + role + '\n' + safe + format + '<|im_end|>\n';
   });
   return {
     raw: true,
     prompt: lines.join('') + '<|im_start|>assistant\n<think>\n\n</think>\n\n',
-    format: letter ? { type: 'object', properties: Object.fromEntries(fields.map((key, i) =>
+    format: interpret ? semanticFormat : letter ? { type: 'object', properties: Object.fromEntries(fields.map((key, i) =>
       [key, i % 2 ? { type: 'string', minLength: 50, maxLength: 155 } : { type: 'string', enum: anchors[i / 2] }])),
       required: fields, additionalProperties: false } : { type: 'object', properties: {
       ...(draft ? { title: { type: 'string' } } : {}),
@@ -125,13 +168,25 @@ export function qwenReply(data, scene) {
     const draft = scene === 'draft';
     const letter = scene === 'letter';
     const decorated = scene === 'free_chat' && Object.hasOwn(result, 'scene');
-    if (!letter && (Object.keys(result).length !== (draft || decorated ? 2 : 1) ||
+    const classified = scene === 'free_chat' && (Object.hasOwn(result, 'support') || Object.hasOwn(result, '回应方式'));
+    if (!letter && (Object.keys(result).length !== (draft || decorated || classified ? 2 : 1) ||
         typeof result.reply !== 'string' || !result.reply.trim())) return '';
     if (draft && (typeof result.title !== 'string' || !result.title.trim() ||
         result.title.length > 60 || /[\r\n]/.test(result.title))) return '';
-    const text = draft ? result.title.trim() + '\n' + result.reply.trim() :
+    let text = draft ? result.title.trim() + '\n' + result.reply.trim() :
       (letter ? letterText(result) : result.reply);
+    if (classified) {
+      // The pen pal cannot see the person, perform physical actions or look up live data.
+      const lines = text.replace(/[（(](?:笑|轻轻|悄悄|拍|抱|摸|小声|递|眨)[^（）()\n]{0,28}[）)]/gu, '').match(/[^。！？!?\n]+[。！？!?]?/gu) ?? [];
+      text = lines.filter(line => !/我(?:这就|现在|来|去|先|已经)?(?:帮你|给你|替你)(?:倒|擦|拿|端|递|揉|捏|查|看看最新)|我(?:刚才|昨天|刚刚|刚|亲眼)?(?:看见|看到)你(?:在|偷偷|刚|走|坐|的脸)/u.test(line)).join('').trim();
+      if (!text) return '';
+    }
     if (/<\/?think>|<\|im_|^\s*(?:首先[，,]用户|用户(?:要求|说[：:])|我需要(?:遵守|根据))/im.test(text)) return '';
+    if (classified) {
+      const label = result.回应方式 ?? result.support;
+      const support = Object.hasOwn(supportLabels, label) ? supportLabels[label] : label;
+      return supportKinds.includes(support) ? { reply: text, support } : text;
+    }
     return decorated ? { reply: text, uiEffect: { type: result.scene } } : text;
   } catch {
     return '';
@@ -140,15 +195,14 @@ export function qwenReply(data, scene) {
 
 async function generate(messages, signal, scene) {
   const settings = options(scene);
-  if (scene === 'free_chat' && (messages[1]?.content.startsWith('【本次日记摘录】') ||
-    sceneInstruction(sceneRequest(messages)))) settings.temperature = 0.15;
+  if (scene === 'free_chat') settings.temperature = 0.12;
   const structured = /^qwen3:4b$/i.test(model);
   const result = await fetch('http://127.0.0.1:11434/api/' + (structured ? 'generate' : 'chat'), {
     method: 'POST', signal, redirect: 'error',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model, stream: false, keep_alive: '5m',
-      ...(structured ? qwenRequest(messages, scene) : { messages }),
+      ...(structured ? qwenRequest(messages, scene) : (scene === 'free_chat' ? chatRequest(messages) : { messages })),
       options: { num_ctx: 4096, num_predict: settings.maxTokens,
         repeat_penalty: scene === 'letter' ? 1.06 : 1.08, temperature: settings.temperature }
     })
@@ -156,12 +210,22 @@ async function generate(messages, signal, scene) {
   if (!result.ok) throw new Error('model_unavailable');
   const data = await result.json();
   if (data.done_reason === 'length') return '';
-  return structured ? qwenReply(data, scene) : data.message?.content;
+  if (structured) return qwenReply(data, scene);
+  const content = data.message?.content;
+  if (scene !== 'free_chat' || typeof content !== 'string') return content;
+  return parseChatContent(content);
+}
+
+export function parseChatContent(content) {
+  const raw = content.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
+    .replace(/^`{3}(?:json)?\s*|\s*`{3}$/gi, '');
+  if (!raw.startsWith('{')) return raw;
+  return qwenReply({ response: raw }, 'free_chat');
 }
 
 export async function localModel(messages, signal, scene) {
   // 闲聊仅在有明确对话意图时用短示例，写作材料不混入其它场景。
-  const prepared = /^qwen:/i.test(model) || (model === 'qwen3:4b' && ['free_chat', 'draft', 'polish'].includes(scene))
+  const prepared = !messages[1]?.content.startsWith('【本次日记摘录】') && (/^qwen:/i.test(model) || (model === 'qwen3:4b' && ['free_chat', 'draft', 'polish'].includes(scene)))
     ? withExamples(messages, scene) : messages;
   const text = await generate(prepared, signal, scene);
   if (scene !== 'free_chat' || messages[1]?.content.startsWith('【本次日记摘录】') ||
@@ -182,6 +246,13 @@ export function compatibleModel({ baseURL, model, apiKey }, request = fetch) {
   const endpoint = base.href.replace(/\/+$/, '') + '/chat/completions';
   return async (messages, signal, scene) => {
     const { maxTokens, temperature } = options(scene);
+    if (scene === 'free_chat') {
+      const request = chatRequest(messages);
+      messages = request.messages;
+      if (request.format) {
+        messages[0].content += '只返回 JSON 对象，先写“回应方式”字段，再写“reply”中文正文。';
+      }
+    }
     const result = await request(endpoint, {
       method: 'POST', signal, redirect: 'error',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey.trim() },
@@ -189,6 +260,7 @@ export function compatibleModel({ baseURL, model, apiKey }, request = fetch) {
     });
     if (!result.ok) throw new Error('provider_unavailable');
     const choice = (await result.json()).choices?.[0];
-    return choice?.finish_reason === 'length' ? '' : choice?.message?.content;
+    const content = choice?.finish_reason === 'length' ? '' : choice?.message?.content;
+    return scene === 'free_chat' && typeof content === 'string' ? parseChatContent(content) : content;
   };
 }

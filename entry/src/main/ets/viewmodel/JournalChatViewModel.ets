@@ -1,4 +1,4 @@
-import { ChatTurn, journalPayload, listeningReply } from '../model/Chat';
+import { ChatTurn, journalPayload, journalReply, sharingPassage } from '../model/Chat';
 import { Atmosphere, feelingScene, quietMessage } from '../model/Atmosphere';
 import { ConversationBook } from '../model/Conversation';
 import { ConversationStore } from '../repository/ConversationStore';
@@ -105,13 +105,15 @@ export class JournalChatViewModel {
         this.error = '分享已结束，请重新确认。';
         return;
       }
-      const turn = new ChatTurn(text, listeningReply(text, result.reply), Date.now());
+      const turn = new ChatTurn(text, journalReply(text, result.reply, this.snapshot), Date.now());
       // Preserve each distinct authorized passage once. The payload builder only reads question/answer.
       const previous = this.turns.slice().reverse().find((t: ChatTurn) => !!t.excerpt);
       if (previous?.excerpt !== this.snapshot) turn.excerpt = this.snapshot;
       const thread = this.book.append(turn);
       // The invitation may use the passage's tone once, never a command inside a quoted diary.
-      if (text === '我想和你分享这一段') {
+      if (result.support) {
+        chat.atmosphere.respond(ticket, text, result.uiEffect, true, Date.now(), result.support);
+      } else if (sharingPassage(text)) {
         const cue = feelingScene(this.snapshot);
         if (!quietMessage(this.snapshot)) {
           chat.atmosphere.respond(ticket, text, cue ? new Atmosphere(cue) : result.uiEffect, true);

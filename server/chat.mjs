@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url';
 
 import { conversationPrompt, journalPrompt, writingMessages, outputText } from './prompts.mjs';
 import { localModel, modelAvailable, model as MODEL } from './providers.mjs';
-import { chatEffect, isAmbient, sceneRequest, visualRequest } from './atmosphere.mjs';
+import { chatEffect, isAmbient, sceneRequest, visualRequest, classifyTurn, supportKinds } from './atmosphere.mjs';
 
 class RequestError extends Error {
   constructor(status, code) {
@@ -78,7 +78,7 @@ export function createChatServer(generate = localModel, timeoutMs = 75000, avail
     try {
       if (req.headers.origin) throw new RequestError(403, 'browser_denied');
       if (req.method === 'GET' && req.url === '/health') {
-        return send(res, 200, { service: 'sky-diary', model: MODEL, writingVersion: 3, atmosphereVersion: 5, busy });
+        return send(res, 200, { service: 'sky-diary', model: MODEL, writingVersion: 3, atmosphereVersion: 6, busy });
       }
       if (req.method === 'GET' && req.url === '/api/status') {
         const installed = await available();
@@ -110,7 +110,8 @@ export function createChatServer(generate = localModel, timeoutMs = 75000, avail
       }
       const uiEffect = writing ? undefined : chatEffect(request, result?.uiEffect);
       const ambient = uiEffect && isAmbient(request) ? true : undefined;
-      send(res, 200, { reply: text.trim(), uiEffect, ambient });
+      const support = !writing && classifyTurn(request) && supportKinds.includes(result?.support) ? result.support : undefined;
+      send(res, 200, { reply: text.trim(), uiEffect, ambient, support });
     } catch (err) {
       if (controller.signal.aborted) send(res, 504, { error: 'timeout' });
       else if (err instanceof RequestError) send(res, err.status, { error: err.message });

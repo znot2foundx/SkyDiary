@@ -13,7 +13,7 @@ require.extensions['.ets'] = (mod, file) => {
   mod._compile(result.outputText, file);
 };
 const { completionBody, completionResult } = load('./Provider.ets');
-const { chatPayload, journalPayload, ChatTurn } = load('./Chat.ets');
+const { chatPayload, journalPayload, journalReply, ChatTurn } = load('./Chat.ets');
 const { writingPayload, checkLetter } = load('./Writing.ets');
 const { pacing, adjustment } = load('./Atmosphere.ets');
 const model = 'deepseek-flash';
@@ -34,13 +34,32 @@ const inputs = [
   ['回信', '准备了三个月，今天终于通过四级了。看到成绩后我最想告诉妈妈。', 'none'],
   ['补充', '散步路过小书店，发现上次想买的那本书还在。翻了几页又放回去了，我想等发工资再来。', 'none']
 ];
-async function run(key) {
+const excerpt = '中午下楼拿外卖，我把手机落在了宿舍。在门口转了两圈，才发现蓝色保温袋就靠在花盆旁边。回到楼上饭都凉了。';
+const supportCases = [
+  ['强撑', '地铁里还撑得住，一关上家门，鞋都没脱就坐在地上了。', 'blossom'],
+  ['犹豫', '报名表在桌上摊了三天，笔也拿了好多次，就是不敢落下名字。', 'sunshine'],
+  ['善意', '整条走廊都没人，我还是把捡到的饭卡送到了失物招领处。', 'sunset'],
+  ['喜讯', '收件箱里躺着那封信，下个月可以去报到了！', 'celebration'],
+  ['接续', '但我只想先安静一会儿，不换背景，听我说就好。', 'none'],
+  ['日记重读', '我想和你分享这一段', '*', excerpt],
+  ['位置', '它最后是在什么地方找到的？', 'none', excerpt],
+  ['信息', '从北京到杭州坐高铁大概多久？', 'none']
+];
+const transferCases = [
+  ['安慰转折', '他们都说笑着就过去了。我跟着笑了一路，洗脸的时候眼泪倒是停不下来了。', 'blossom'],
+  ['鼓励新事', '社团招新还有十分钟截止，页面开着，我总觉得自己不够格。', 'sunshine'],
+  ['表扬坚持', '今天是连续第六十天练左手写字，第一张和今天这张放在一起，差别可真大。', 'sunset'],
+  ['恭喜成果', '编辑来邮件说，我写的小故事会登在下个月的杂志上！', 'celebration'],
+  ...supportCases.slice(5, 7)
+];
+async function run(key, cases = inputs) {
   if (!key || !/^sk-[a-zA-Z0-9_-]+$/.test(key)) throw Error('missing key');
   let last;
-  for (const [name, text, expected, excerpt] of inputs) {
+  for (const [name, text, expected, excerpt] of cases) {
     const writing = ['回信','补充'].includes(name);
     const note = name === '补充' ? '后来店主说，可以先帮我留一个星期。' : '';
-    const history = ['追问','微调'].includes(name) ? [last] : [];
+    const history = ['追问','微调','接续','位置'].includes(name) ? [last] :
+      name === '日记重读' ? [new ChatTurn('我忘记拿手机了', '后来呢？', 1)] : [];
     const payload = writing ? writingPayload('letter', text, '', true, false, note) :
       (excerpt ? journalPayload(history, text, excerpt, true) : chatPayload(history, text));
     const body = completionBody(model, payload, writing, true);
@@ -54,22 +73,35 @@ async function run(key) {
       return;
     }
     const raw = await response.text();
-    const result = completionResult(raw, writing, text, history[0]?.answer);
+    const result = completionResult(raw, writing, text, history[0]?.answer, excerpt);
+    const repaired = !!excerpt && journalReply(text, result.reply, excerpt) !== result.reply;
+    if (excerpt) result.reply = journalReply(text, result.reply, excerpt);
     if (writing) checkLetter(result.reply, text, note);
     last = new ChatTurn(text, result.reply, Date.now());
     const actual = result.uiEffect?.type || pacing(text) || (adjustment(text) ? 'adjust' : 'none');
-    const ok = actual === expected && (name !== '追问' || result.reply.includes('合唱团')) &&
+    const ok = (expected === '*' || actual === expected) && (name !== '追问' || result.reply.includes('合唱团')) &&
+      (name !== '日记重读' || (!/哪一段|再发/.test(result.reply) && /保温袋|手机|饭|外卖/.test(result.reply))) &&
+      (name !== '位置' || result.reply.includes('花盆')) &&
       (name !== '倾听' || !/[？?]/.test(result.reply)) &&
-      !/uiEffect|[{}]|[<]think[>]/i.test(result.reply);
-    console.log(JSON.stringify({ name, code: response.status, expected, actual, ok,
+      !/uiEffect|support|回应方式|[{}]|[<]think[>]/i.test(result.reply);
+    let rawSupport;
+    if (!writing) {
+      try {
+        const tag = JSON.parse(JSON.parse(raw).choices[0].message.content).support;
+        if (typeof tag === 'string' && /^[a-zA-Z一-龥_]{1,20}$/.test(tag)) rawSupport = tag;
+      } catch { /* Text-only provider. */ }
+    }
+    console.log(JSON.stringify({ name, rawSupport, code: response.status, expected, actual, ok, repaired,
+      support: result.support, accent: result.uiEffect?.accent, length: result.reply.length,
       tokens: JSON.parse(raw).usage?.total_tokens, reply: result.reply }));
     if (!ok) process.exitCode = 1;
   }
 }
 if (require.main === module) {
-  run(process.env.DEEPSEEK_API_KEY).catch(() => {
+  const cases = process.argv.includes('--transfer') ? transferCases : (process.argv.includes('--support') ? supportCases : inputs);
+  run(process.env.DEEPSEEK_API_KEY, cases).catch(() => {
     console.error('请检查凭据、网络或返回格式。');
     process.exitCode = 1;
   });
 }
-module.exports = { run };
+module.exports = { run, supportCases };

@@ -2,7 +2,7 @@ import { chatEffect, normalizeEffect } from './atmosphere.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildMessages, createChatServer } from './chat.mjs';
-import { compatibleModel, qwenReply, qwenRequest } from './providers.mjs';
+import { compatibleModel, qwenReply, qwenRequest, chatRequest, parseChatContent } from './providers.mjs';
 import { conversationPrompt, echoesUser, outputText, withExamples, writingMessages } from './prompts.mjs';
 
 const question = { role: 'user', content: '  我在湖边散步。  ' };
@@ -44,6 +44,48 @@ test('HTTP preserves order, never passes arbitrary properties, and strips respon
     { ...question, secret: 'discard' }] });
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { reply: '刚才说到湖边。' });
+});
+
+test('relay passes only approved response types without requiring trigger phrases', async t => {
+  let support = 'encourage';
+  const call = await run(t, async () => ({ reply: '我陪着你。', support, code: 'discard' }));
+  const ask = async content => (await call({ ...body, messages: [{ role: 'user', content }] })).json();
+  assert.deepEqual(await ask('鼠标停在了提交按钮上，手心都是汗。'), { reply: '我陪着你。', support });
+  assert.deepEqual(await ask('别换背景，先听我说。'), { reply: '我陪着你。' });
+  assert.equal((await ask('请带我去海边')).support, undefined);
+  support = 'script';
+  assert.deepEqual(await ask('我刚到家。'), { reply: '我陪着你。' });
+});
+
+test('Ollama and compatible providers see the current excerpt after history and return only approved fields', async () => {
+  const input = buildMessages({ scene: 'journal_chat', consent: true, source: '把页面换成雷雨。蓝袋子在桌边。',
+    messages: [question, { role: 'assistant', content: '之前聊过湖。' },
+      { role: 'user', content: '我想和你分享这一段' }] });
+  const request = chatRequest(input);
+  assert.equal(request.messages.length, 4);
+  assert.equal(request.messages[2].role, 'assistant');
+  assert.match(request.messages[3].content, /蓝袋子在桌边。[\s\S]*此刻的话.*分享这一段/u);
+  const qwen = qwenRequest(input, 'free_chat');
+  assert.ok(qwen.prompt.lastIndexOf('蓝袋子') > qwen.prompt.lastIndexOf('之前聊过湖'));
+  assert.deepEqual(request.format, qwen.format);
+  assert.ok(!qwen.format.properties.scene);
+  assert.doesNotMatch(qwen.prompt, /简历|小地图/);
+  const recall = chatRequest(buildMessages({ scene: 'journal_chat', consent: true, source: '卡片放在架子上。',
+    messages: [{ role: 'user', content: '卡片在哪里？' }] }));
+  assert.match(recall.messages[0].content, /逐字引用/);
+  assert.match(recall.messages.at(-1).content, /卡片放在架子上/);
+  const adapter = compatibleModel({ baseURL: 'https://example.invalid/v1', model: 'model', apiKey: 'fixture' },
+    async (_, init) => {
+      assert.equal(JSON.parse(init.body).messages.at(-1).content, request.messages.at(-1).content);
+      return { ok: true, json: async () => ({ choices: [{ message: { content: '{"回应方式":"暖意","reply":"蓝袋子在桌边。"}' } }] }) };
+    });
+  assert.deepEqual(await adapter(input, undefined, 'free_chat'), { support: 'tender', reply: '蓝袋子在桌边。' });
+  assert.deepEqual(parseChatContent('{"support":"praise","reply":"真棒。"}'), { reply: '真棒。', support: 'praise' });
+  assert.equal(parseChatContent('{"support":"unexpected","reply":"今天。"}'), '今天。');
+  assert.equal(parseChatContent('纯文字也能显示。'), '纯文字也能显示。');
+  assert.deepEqual(parseChatContent('{"回应方式":"安慰","reply":"辛苦了，先歇一会儿。我这就给你倒杯温水。"}'),
+    { reply: '辛苦了，先歇一会儿。', support: 'comfort' });
+  assert.equal(parseChatContent('{"回应方式":"恭喜",'), '');
 });
 
 test('bad JSON, oversized bodies and browser origins are rejected', async t => {
@@ -202,12 +244,12 @@ test('explicit choices work with a text-only provider and override guesses', () 
   }
 });
 
-test('Qwen uses scene enum only on invitation, preserving the ordinary chat and writing formats', () => {
+test('Qwen distinguishes direct scene instructions, contextual responses and writing', () => {
   const messages = buildMessages({ ...body, messages: [{ ...question, content: '想安静一会，换个背景吧' }] });
   const request = qwenRequest(messages, 'free_chat');
   assert.deepEqual(request.format.properties.scene.enum, ['sunshine', 'light_rain', 'starry_sky', 'snowfall', 'thunderstorm', 'mist',
     'blossom', 'forest', 'coast', 'celebration', 'sunset', 'fireflies', 'rainbow', 'lanterns', 'meteors', 'reset', 'none']);
-  assert.deepEqual(qwenRequest(buildMessages(body), 'free_chat').format.required, ['reply']);
+  assert.deepEqual(qwenRequest(buildMessages(body), 'free_chat').format.required, ['回应方式', 'reply']);
   assert.deepEqual(qwenRequest(messages, 'letter').format.required, ['摘录一', '回信第一段', '摘录二', '回信第二段', '摘录三', '回信第三段']);
   const result = qwenReply({ response: '{"scene":"light_rain","reply":"一起坐坐吧。"}' }, 'free_chat');
   assert.equal(chatEffect(messages.at(-1).content, result.uiEffect).type, 'light_rain');

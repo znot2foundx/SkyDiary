@@ -6,6 +6,38 @@ import { AtmosphereViewModel } from '../main/ets/viewmodel/AtmosphereViewModel';
 
 export default function atmosphereTest() {
   describe('Atmosphere', () => {
+    it('semanticStylesCanFollowConversationButNotOverrideManualChoices', 0, () => {
+      const vm = new AtmosphereViewModel();
+      const praise = new Atmosphere('sunset', 16, 1, 'gold_stars');
+      const encourage = new Atmosphere('sunshine', 19, 0.96, 'paper_planes');
+      vm.respond(vm.ticket(), '还差最后一步。', encourage, true, 1000, 'encourage');
+      expect(vm.current?.accent).assertEqual('paper_planes');
+      vm.respond(vm.ticket(), '做到了。', praise, true, 5000, 'praise');
+      expect(vm.current?.accent).assertEqual('gold_stars');
+      expect(vm.respond(vm.ticket(), '嗯', praise, true, 9000, 'praise') === undefined).assertTrue();
+      vm.respond(vm.ticket(), '带我去海边');
+      vm.respond(vm.ticket(), '下次再试一次', encourage, true, 14000, 'encourage');
+      expect(vm.current?.type).assertEqual('coast');
+      vm.reset();
+    });
+    it('newAccentsCanBeRetouchedAndRemovedWithoutLosingTheLandscape', 0, () => {
+      const vm = new AtmosphereViewModel();
+      vm.respond(vm.ticket(), '带我去海边');
+      vm.respond(vm.ticket(), '加几架纸飞机');
+      expect(vm.current?.accent).assertEqual('paper_planes');
+      vm.respond(vm.ticket(), '纸飞机慢一点');
+      expect(vm.tempo).assertEqual(0.68);
+      vm.respond(vm.ticket(), '纸飞机少一点');
+      expect(vm.current?.density).assertEqual(0.4);
+      vm.respond(vm.ticket(), '换成金星星');
+      expect(vm.current?.accent).assertEqual('gold_stars');
+      vm.respond(vm.ticket(), '放烟花');
+      expect(vm.current?.accent).assertEqual('fireworks');
+      vm.respond(vm.ticket(), '去掉烟花');
+      expect(vm.current?.accent).assertEqual('');
+      expect(vm.current?.type).assertEqual('coast');
+      vm.reset();
+    });
     it('atmosphereCanBeProactiveWithoutAnExplicitSceneRequest', 0, () => {
       const vm = new AtmosphereViewModel();
       vm.respond(vm.ticket(), '今天其实挺开心的，但想安安静静地待着', undefined, false, 1000);

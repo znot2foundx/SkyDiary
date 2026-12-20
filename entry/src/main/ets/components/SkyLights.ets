@@ -1,4 +1,4 @@
-import { FIREFLIES, METEORS, RAINBOW, LANTERNS } from '../model/Atmosphere';
+import { FIREFLIES, METEORS, RAINBOW, LANTERNS, PLANES, STARS, BURSTS } from '../model/Atmosphere';
 
 // Paint the shapes once. Each depth layer moves separately in the compositor.
 // Coordinates are in vp, relative to the visible sky, shoreline and lake.
@@ -143,11 +143,126 @@ struct LightPlane {
     }
   }
 
+  private plane(w: number, h: number): void {
+    const c = this.ctx;
+    const d = this.depth;
+    const x = w * [0.12, 0.64, 0.25][d];
+    const y = h * [0.42, 0.56, 0.76][d];
+    const s = (0.72 + d * 0.17) * Math.min(1.45, w / 375) * (0.76 + this.density * 0.4);
+    c.save();
+    c.translate(x, y);
+    c.scale(s, s);
+    c.rotate(-0.22 - d * 0.09);
+    // A dotted flight path tapers off behind the folded paper.
+    for (let i = 0; i < 19; i++) {
+      const t = i / 18;
+      c.globalAlpha = 1 - t;
+      c.fillStyle = '#FFF9E3';
+      c.beginPath();
+      c.arc(-16 - t * 114, 2 + 15 * Math.sin(t * 5.5) * t, 1.7 - t, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.globalAlpha = 1;
+    c.fillStyle = '#376785';
+    c.beginPath();
+    c.moveTo(-10, -1);
+    c.lineTo(-14, 12);
+    c.lineTo(25, -6);
+    c.fill();
+    c.fillStyle = '#FFFBEC';
+    c.beginPath();
+    c.moveTo(-23, -12);
+    c.lineTo(28, -7);
+    c.lineTo(-8, 1);
+    c.closePath();
+    c.fill();
+    c.fillStyle = '#C4E5EF';
+    c.beginPath();
+    c.moveTo(-8, 1);
+    c.lineTo(28, -7);
+    c.lineTo(-14, 12);
+    c.closePath();
+    c.fill();
+    c.fillStyle = '#FFF3D4';
+    c.beginPath();
+    c.moveTo(-4, 4);
+    c.lineTo(28, -7);
+    c.lineTo(3, 16);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = '#E0984D';
+    c.lineWidth = 1.4;
+    c.beginPath();
+    c.moveTo(-23, -12);
+    c.lineTo(28, -7);
+    c.lineTo(3, 16);
+    c.stroke();
+    c.restore();
+  }
+
+  private medals(w: number, h: number): void {
+    const c = this.ctx;
+    for (let i = 0; i < Math.ceil(6 * this.density); i++) {
+      const n = 3 * i + this.depth;
+      const x = w * (0.07 + 0.86 * ((n * 37 + 6) % 97) / 97);
+      const y = h * (0.32 + 0.61 * ((n * 53 + 24) % 91) / 91);
+      const radius = 6 + (n * 17 % 11);
+      this.glow(x, y, radius * 2.8, '#F3FFC145');
+      c.save();
+      c.translate(x, y);
+      c.rotate((n % 5 - 2) * 0.23);
+      const gold = c.createLinearGradient(0, -radius, 0, radius);
+      gold.addColorStop(0, '#FFF7AA');
+      gold.addColorStop(1, '#FFA733');
+      c.fillStyle = gold;
+      c.strokeStyle = '#FFFBE1';
+      c.lineWidth = 1.4;
+      c.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const a = k * Math.PI / 5;
+        const r = radius * (k % 2 ? 0.5 : 1);
+        if (k === 0) c.moveTo(0, -r);
+        else c.lineTo(r * Math.sin(a), -r * Math.cos(a));
+      }
+      c.closePath();
+      c.fill();
+      c.stroke();
+      c.restore();
+      this.spark(x + radius * 1.38, y - radius, 3.5);
+    }
+  }
+
+  private fireworks(w: number, h: number): void {
+    const c = this.ctx;
+    const x = w * [0.18, 0.81, 0.43][this.depth];
+    const y = h * [0.62, 0.44, 0.81][this.depth];
+    const r = Math.min(w, h) * (0.12 + 0.03 * this.depth);
+    const colors = ['#FFF8A7', '#FF937A', '#FFFBEE', '#8DE9DC'];
+    this.glow(x, y, r * 0.9, '#88FFE990');
+    c.lineCap = 'round';
+    for (let i = 0; i < 18; i++) {
+      const a = i * Math.PI / 9;
+      const dx = r * Math.cos(a);
+      const dy = r * Math.sin(a);
+      const span = i % 2 ? 0.73 : 1;
+      c.lineWidth = i % 2 ? 1.8 : 2.4;
+      c.strokeStyle = colors[(i + this.depth) % colors.length];
+      c.beginPath();
+      c.moveTo(x + 0.33 * dx, y + 0.33 * dy);
+      c.quadraticCurveTo(x + 0.6 * dx, y + 0.6 * dy - 3, x + dx * span, y + dy * span + 2);
+      c.stroke();
+      if (i % 3 === 0) this.spark(x + dx * 1.17, y + dy * 1.17 + 4, 3.8);
+    }
+  }
+
   private paint(): void {
     const w = this.ctx.width;
     const h = this.ctx.height;
     if (!w || !h) return;
     this.ctx.clearRect(0, 0, w, h);
+    if (this.kind === PLANES) this.plane(w, h);
+    if (this.kind === STARS) this.medals(w, h);
+    if (this.kind === BURSTS) this.fireworks(w, h);
     if (this.kind === FIREFLIES) this.fireflies(w, h);
     if (this.kind === RAINBOW) this.rainbow(w, h);
     if (this.kind === METEORS) this.meteors(w, h);
@@ -156,26 +271,40 @@ struct LightPlane {
 
   @Computed
   get period(): number {
+    if (this.kind === BURSTS) return Math.round((1800 + 190 * this.depth) / this.tempo);
+    if (this.kind === PLANES) return Math.round((5900 + 400 * this.depth) / this.tempo);
     const span = this.kind === LANTERNS ? 6500 : (this.kind === METEORS ? 3200 : 2100);
     return Math.round((span + 710 * this.depth) / this.tempo);
+  }
+
+  @Computed
+  get wraps(): boolean {
+    return this.kind === METEORS || this.kind === LANTERNS || this.kind === PLANES || this.kind === BURSTS;
+  }
+
+  @Computed
+  get burstScale(): number {
+    return this.kind === BURSTS && !this.still ? (this.moving ? 1.13 : 0.25) : 1;
   }
 
   build() {
     Stack() {
       Canvas(this.ctx).width('100%').height('100%')
         .onReady(() => this.paint()).onSizeChange(() => this.paint())
+        .scale({ x: this.burstScale, y: this.burstScale, centerX: ['18%', '81%', '43%'][this.depth],
+          centerY: ['62%', '44%', '81%'][this.depth] })
         .translate({
-          x: this.moving ? (this.kind === METEORS ? -110 : (this.kind === RAINBOW ? 0 : 12 - 11 * this.depth)) : 0,
-          y: this.moving ? (this.kind === METEORS ? 62 : (this.kind === LANTERNS ? -80 :
+          x: this.kind === PLANES && this.moving ? 105 : this.moving ? (this.kind === METEORS ? -110 : (this.kind === RAINBOW ? 0 : 12 - 11 * this.depth)) : 0,
+          y: this.kind === PLANES && this.moving ? -76 : this.moving ? (this.kind === METEORS ? 62 : (this.kind === LANTERNS ? -80 :
             (this.kind === RAINBOW ? 0 : -10 - this.depth * 5))) : 0
         })
         .animation({ duration: this.period, delay: this.depth * 350, curve: Curve.EaseInOut,
-          playMode: this.kind === METEORS || this.kind === LANTERNS ? PlayMode.Normal : PlayMode.Alternate,
+          playMode: this.wraps ? PlayMode.Normal : PlayMode.Alternate,
           iterations: -1 })
     }.width('100%').height('100%')
       // A moving light should be invisible when it wraps back to its starting point.
-      .opacity(this.still || this.moving ? 1 : (this.kind === FIREFLIES ? 0.33 : (this.kind === RAINBOW ? 0.77 : 0)))
-      .animation({ duration: this.kind === METEORS || this.kind === LANTERNS ? this.period / 2 : this.period,
+      .opacity(this.still || this.moving ? 1 : (this.kind === FIREFLIES || this.kind === STARS ? 0.33 : (this.kind === RAINBOW ? 0.77 : 0)))
+      .animation({ duration: this.wraps ? this.period / 2 : this.period,
         delay: this.depth * 350, curve: Curve.EaseInOut, playMode: PlayMode.Alternate, iterations: -1 })
       .onAppear(() => this.moving = !this.still)
   }

@@ -32,10 +32,11 @@ export class CompatibleService {
       }
       if (response.statusCode !== 200) throw new Error(providerFailure(response.statusCode));
       try {
-        const messages = writing ? [] : (JSON.parse(payload) as ChatRequest).messages;
+        const input = writing ? undefined : JSON.parse(payload) as ChatRequest;
+        const messages = input?.messages ?? [];
         const latest = writing ? '' : messages[messages.length - 1].content;
         const previous = messages.length > 1 ? messages[messages.length - 2].content : '';
-        return completionResult(response.toString() ?? '', writing, latest, previous);
+        return completionResult(response.toString() ?? '', writing, latest, previous, input?.source);
       } catch {
         throw new Error('返回格式不完整，请检查是否兼容 Chat Completions。');
       }
