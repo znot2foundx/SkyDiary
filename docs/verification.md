@@ -1,5 +1,38 @@
 # 晴空日记 · 开发与测试记录
 
+## 2026 年 12 月 20 日 · 分窗口续聊与 DeepSeek 联调
+
+本轮在 API 22 手机模拟器使用独立包 `com.skyjournal.qingkong.coveqa`。只录入合成内容。结束后已卸载测试包，原应用仍在。主工程构建未签名，最低与目标 API 20。未取得 API 20 真机帧率或功耗数据。
+
+![日记目录、接续原窗口、当天的树洞目录、带标记的日期](conversation-book.jpg)
+
+| 验证项 | 观察 |
+| --- | --- |
+| 日记续聊 | [首次分享](screenshots/share-cove.jpg)后返回编辑器，再次进入有[上次对话和待确认片段](screenshots/reenter-cove.jpg)。确认后[追问合唱团](screenshots/follow-cove.jpg)接在原窗口。可[展开当时的片段](screenshots/passage-cove.jpg) |
+| 新开、迁移与删除 | [新开窗口看海](screenshots/newjournal-cove.jpg)，原两轮问答仍可从目录查看。保存新稿为正式日记，强制停止并重新启动，仍能看到[两个窗口](screenshots/restart-cove.jpg)。重新安装无回放代码的测试构建，再次核对[目录](screenshots/directoryfinal-cove.jpg)。[单独删除](screenshots/deleteconfirm-cove.jpg)后退出重进，[保留原窗口和两轮消息](screenshots/deleted-cove.jpg) |
+| 树洞 | 设置一条前日的旧版合成记录验证迁移。当天两段问答[冷启动后仍能找到](screenshots/restarttree-cove.jpg)。[小日历](screenshots/dates-cove.jpg)有两天显示标记，可[查看昨天](screenshots/yesterday-cove.jpg)并[回到今天](screenshots/today-cove.jpg) |
+| 自动化 | [验证脚本](../tools/verify.ps1)通过，Hypium 71 项，Node 28 项。覆盖 52 轮历史、窗口隔离、跨日、不同接收方、旧摘录不重发、重复特效、手动优先和倾听不追问。主工程 HAP 5,865,168 字节 |
+
+### 模型和 UI 分开验证
+
+开发机用 [DeepSeek 测试脚本](../tools/test-deepseek.cjs)加载 ArkTS 中实际使用的请求构造和返回解析逻辑，向官方 `https://api.deepseek.com/v1/chat/completions` 发起合成样例请求。首次鉴权失败，更换凭据后 `deepseek-flash` 十条均为 HTTP 200。服务返回的用量总计 5,374 token。没有发送私人日记、聊天历史或截图。模拟器用独立测试构建回放该轮的回复文字，验证气泡、设备识别、动效和持久化。界面内显示本机和测试时间，部分输入经过改写。这些截图不代表设备直连生产服务。
+
+![模拟器回放中显示庆祝彩带、安慰落花和失落森林](reactions.jpg)
+
+| 场景 | 观察 |
+| --- | --- |
+| 进校队、想被抱抱、准备三个月差一分 | 应用解析结果分别为庆祝、落花、森林。模拟器[彩带](screenshots/win-cove.jpg)、[花瓣](screenshots/hug-cove.jpg)、[树林](screenshots/forest-cove.jpg)随对话变化 |
+| “我今天得奖了，不过不用换背景，先听我说。” | 未换景。原始回复仍追问获奖细节，随后加上倾听保护。将这句原始回复纳入 [Hypium 回归](../entry/src/test/Provider.test.ets)，验证只留下“好，我听着。”。该修正没有再次调用付费服务 |
+| 分享合唱团录取通知并追问 | 先庆祝。继而回答“记得，学校合唱团。今天收到的是录取通知。”未重复换景 |
+| 海边和放慢 | 先返回海岸，再由端侧识别慢速。画面只有视觉效果，不播放浪声 |
+| 四级成绩与想告诉妈妈、暂时放回书架的书 | 普通信 148 字符两段，长信 168 字符三段，含标点和换行。长信结尾有“书店不催人”，也有对作者想法的推测，仍需本人核对 |
+
+### 水面的变化
+
+[三帧裁图](water-phases.jpg)来自去掉回放代码后的构建。水纹由屏幕刷新回调驱动，仅重绘水面窄条。每道反光独立伸缩、起伏、变亮和消散。雨天使用逐渐扩大的椭圆。速度调整保留水面的运动进度。比对同一页面连续六张 1320 × 2856 截屏，灰度差大于 12 的像素数在水面裁区（横坐标 250 至 1059，纵坐标 1415 至 1649）依次为 1566、2319、2476、2388、2656。对照区（相同横坐标，纵坐标 1100 至 1299）五次均为 0。目标回调率为每秒 30 次，截图只能说明存在变化。
+
+开发提交为 `3e5f995` 水面动效、`219840e` 情境和回信、`7d663d3` 续聊目录。以下为历史版本记录，其中早期的临时会话、动效冷却和测试总数已由本轮更新。
+
 ## 2026 年 12 月 20 日 · 第八阶段体验打磨
 
 在 DevEco Studio 6.0.2.670 和 API 22 手机模拟器上运行。测试用独立包 `com.skyjournal.qingkong.lakeqa`，仅录入合成素材。测试结束后已卸载该包，确认原包 `com.skyjournal.qingkong` 仍在。正式调试构建未配置签名，最低和目标 API 均为 20。本轮未在 API 20 真机上跑，也没有用外部付费密钥发送消息。
