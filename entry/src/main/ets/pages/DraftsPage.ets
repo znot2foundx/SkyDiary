@@ -20,7 +20,7 @@ export struct DraftsPage {
 
   private confirm(d: Draft): void {
     this.getUIContext().showAlertDialog({
-      title: '放弃这份草稿？', message: '已保存的日记不会受影响。',
+      title: '放弃这份草稿？', message: d.diaryId ? '已保存的日记不会受影响。' : '草稿和它的选段对话将一起删除。',
       primaryButton: { value: '取消', action: () => {} },
       secondaryButton: { value: '放弃', fontColor: Theme.red, action: () => {
         this.vm.changeDraft(d.key).catch(() => notice(this.getUIContext(), '无法清除草稿，请重试'));

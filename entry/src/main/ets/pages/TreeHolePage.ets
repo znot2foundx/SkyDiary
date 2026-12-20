@@ -1,3 +1,4 @@
+import { ConversationDirectory } from '../components/ConversationDirectory';
 import { ChatBubble } from '../components/ChatBubble';
 import { HistoryChoice } from '../components/HistoryChoice';
 import { AtmosphereLayer } from '../components/AtmosphereLayer';
@@ -10,15 +11,33 @@ import { ChatViewModel } from '../viewmodel/ChatViewModel';
 
 @ComponentV2
 export struct TreeHolePage {
+  @Require @Param today: string;
   @Param live: string = 'overcast';
   @Param active: boolean = true;
   @Local shown: boolean = true;
   @Local roomy: boolean = true;
+  @Local directoryOpen: boolean = false;
   @Require @Param vm: ChatViewModel;
   @Require @Param stack: NavPathStack;
   @Require @Param source: WritingSource;
   private scroller: Scroller = new Scroller();
   private returningToPaper: boolean = false;
+
+  @Monitor('today')
+  private rollover(): void {
+    if (this.shown) this.vm.today(this.today);
+  }
+
+  @Computed
+  get browsing(): boolean {
+    return this.vm.book.otherModel || (!!this.vm.book.day && this.vm.book.day !== this.today);
+  }
+
+  private openThread(id: string): void {
+    this.getUIContext().getFocusController().clearFocus();
+    this.vm.openWindow(id);
+    this.scroller.scrollEdge(Edge.Bottom);
+  }
 
   private leave(): void {
     // An explicit request from the editor can continue there, on the same
@@ -30,8 +49,7 @@ export struct TreeHolePage {
   private confirmClear(): void {
     this.getUIContext().showAlertDialog({
       title: '清空树洞？',
-      message: this.vm.receiver ? '将清空当前外部会话和输入框，不影响原来的本地会话。' :
-        '将清空对话、已保存的聊天和输入框里的文字。日记不会受影响。',
+      message: '所有日期、所有模型的树洞记录和输入框里的文字都会清除。日记及其选段对话不受影响。',
       primaryButton: { value: '取消', action: () => {} },
       secondaryButton: { value: '清空', fontColor: Theme.red, action: () => this.vm.clear() }
     });
@@ -121,8 +139,8 @@ export struct TreeHolePage {
       if (this.source.body.trim()) {
         Button(this.source.selection ? '聊聊选段' : '聊聊这页').fontSize(13).height(35)
           .fontColor(Theme.accent).backgroundColor(Theme.white).onClick(() => this.writing('excerpt'))
-        Button(this.source.diaryId ? '晴空回信' : '润色').fontSize(13).height(35).fontColor(Theme.accent)
-          .backgroundColor(Theme.white).onClick(() => this.writing(this.source.diaryId ? 'letter' : 'polish'))
+        Button(this.source.diaryId && this.source.editorIndex < 0 ? '晴空回信' : '润色').fontSize(13).height(35).fontColor(Theme.accent)
+          .backgroundColor(Theme.white).onClick(() => this.writing(this.source.diaryId && this.source.editorIndex < 0 ? 'letter' : 'polish'))
       }
       if (this.vm.turns.length > 0) {
         Button('整理成草稿').fontSize(13).height(35).fontColor(Theme.ink).backgroundColor(Theme.sand)
@@ -177,13 +195,18 @@ export struct TreeHolePage {
         Column() {
           Column() {
             this.header()
+            ConversationDirectory({ book: this.vm.book, today: this.today,
+              busy: this.vm.waiting || this.vm.saving || !!this.vm.pending, expanded: (open: boolean) => this.directoryOpen = open,
+              choose: (id: string) => this.openThread(id), remove: (id: string) => this.vm.deleteWindow(id) })
           }.width('100%').backgroundColor('#E8F4F8F8')
           .borderRadius({ bottomLeft: 23, bottomRight: 23 })
           .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP])
           if (this.vm.warning) {
             Text(this.vm.warning).fontColor(Theme.red).fontSize(13).margin({ left: 18, right: 18 }).backgroundColor(Theme.white)
           }
-          if (this.vm.turns.length === 0 && !this.vm.pending && this.roomy) {
+          if (this.directoryOpen) {
+            Blank().layoutWeight(1).width('100%')
+          } else if (this.vm.turns.length === 0 && !this.vm.pending && this.roomy) {
             Column() {
               this.welcome()
             }.width('100%').layoutWeight(1).padding({ left: 19, right: 19, top: 18, bottom: 16 })
@@ -193,7 +216,11 @@ export struct TreeHolePage {
                 if (this.vm.turns.length === 0 && !this.vm.pending) {
                   this.welcome()
                 }
-                ForEach(this.vm.turns, (turn: ChatTurn) => {
+                if (this.vm.turns.length > this.vm.book.limit) {
+                  Button('查看更早的对话').height(32).fontSize(13).fontColor(Theme.accent).backgroundColor(Theme.white)
+                    .onClick(() => this.vm.book.limit += 24)
+                }
+                ForEach(this.vm.book.visible, (turn: ChatTurn) => {
                   Column({ space: 14 }) {
                     Text(dayKey(new Date(turn.time)).slice(5) + '   ' + clockText(turn.time))
                       .fontColor(Theme.soft).fontSize(12).padding({ left: 10, right: 10, top: 3, bottom: 3 })
@@ -201,20 +228,30 @@ export struct TreeHolePage {
                     this.bubble(turn.question, true)
                     this.bubble(turn.answer, false)
                   }.width('100%')
-                }, (turn: ChatTurn) => turn.time.toString())
+                }, (turn: ChatTurn) => this.vm.book.current + '-' + turn.time.toString())
                 if (this.vm.pending) {
                   this.pendingMessage()
                 }
               }.width('100%').padding({ left: 18, right: 18, top: 8, bottom: 12 })
               .onSizeChange(() => {
-                if (this.vm.pending || this.vm.turns.length) this.scroller.scrollEdge(Edge.Bottom);
+                if (this.vm.pending || (this.vm.turns.length && this.vm.book.limit === 24)) this.scroller.scrollEdge(Edge.Bottom);
               })
             }.layoutWeight(1).width('100%').scrollBar(BarState.Off).align(Alignment.Top)
             .onSizeChange(() => {
               if (this.vm.pending || this.vm.turns.length) this.scroller.scrollEdge(Edge.Bottom);
             })
           }
-          this.composer()
+          if (this.browsing && !this.vm.pending) {
+            Row() {
+              Text(this.vm.book.otherModel ? '来自其他模型 · 仅回看' : this.vm.book.day + ' · 回看')
+                .fontColor(Theme.ink).fontSize(14)
+              Blank()
+              Button('回到今天').height(38).fontSize(14).backgroundColor(Theme.accent)
+                .onClick(() => this.vm.today(this.today))
+            }.width('100%').padding(16).backgroundColor('#EFF4F8F8')
+          } else {
+            this.composer()
+          }
         }.width('100%').height('100%')
       }.width('100%').height('100%').backgroundColor('#DAE6E8')
       .onAreaChange((_, area: Area) => this.roomy = Number(area.height) >= 590)
@@ -223,6 +260,7 @@ export struct TreeHolePage {
       return true;
     }).onWillShow(() => {
       this.shown = true;
+      if (this.vm.book.day !== this.today || this.vm.book.otherModel) this.vm.today(this.today);
     }).onWillHide(() => {
       this.shown = false;
       if (!this.returningToPaper) this.vm.atmosphere.reset();

@@ -1,7 +1,6 @@
 import { Atmosphere, EffectSuggestion, validateEffect } from './Atmosphere';
 
 export const MAX_INPUT: number = 600;
-export const MAX_TURNS: number = 40;
 
 export class ChatTurn {
   excerpt?: string;

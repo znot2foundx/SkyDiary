@@ -77,6 +77,7 @@ export function storyRows(turns: ChatTurn[]): number[] {
 }
 
 export class WritingSource {
+  draftKey: string = '';
   // 截取留在页面内。此对象（包含编辑器回调）绝不可直接序列化到请求中。
   body: string = '';
   selection: string = '';

@@ -1,14 +1,66 @@
-import { ChatTurn, journalPayload, MAX_TURNS } from '../model/Chat';
+import { ChatTurn, journalPayload, listeningReply } from '../model/Chat';
+import { Atmosphere, feelingScene, quietMessage } from '../model/Atmosphere';
+import { ConversationBook } from '../model/Conversation';
+import { ConversationStore } from '../repository/ConversationStore';
 import { ProviderConfig } from '../model/Provider';
 import { MAX_SOURCE } from '../model/Writing';
 import { ChatService } from '../service/ChatService';
 import { ChatViewModel } from './ChatViewModel';
 
-// Owned only by the journal screen. No database, free-chat history or credentials in route arguments.
+// Owned only by the journal screen. Authorization and free-chat history never enter the stored dialogue.
 @ObservedV2
 export class JournalChatViewModel {
   @Trace snapshot: string = '';
-  @Trace turns: ChatTurn[] = [];
+  readonly book: ConversationBook = new ConversationBook();
+  @Trace loading: boolean = true;
+  @Trace saving: boolean = false;
+  @Trace warning: string = '';
+  private table?: ConversationStore;
+  private owner: string = '';
+  private unsent: Map<string, string> = new Map<string, string>();
+
+  @Computed
+  get turns(): ChatTurn[] {
+    return this.book.turns;
+  }
+
+  async load(table: ConversationStore, owner: string, chat: ChatViewModel): Promise<void> {
+    this.table = table;
+    this.owner = owner;
+    try {
+      if (!owner) throw new Error('没有关联的稿纸');
+      this.book.threads = await table.load(owner);
+      this.book.resume(chat.destination());
+    } catch {
+      this.warning = '未能打开这篇日记的对话，请返回重试。';
+      this.table = undefined;
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  openWindow(id: string): void {
+    if (this.waiting || this.loading || this.saving) return;
+    if (this.book.current) this.unsent.set(this.book.current, this.input);
+    this.clear();
+    this.book.select(id);
+    this.input = this.unsent.get(id) ?? '';
+  }
+
+  async deleteWindow(id: string): Promise<void> {
+    if (!this.table || this.waiting || this.saving) return;
+    this.saving = true;
+    try {
+      await this.table.remove(this.owner, id);
+      this.unsent.delete(id);
+      if (this.book.current === id) this.clear();
+      this.book.remove(id);
+    } catch {
+      this.warning = '这一段没能删除，请重试。';
+    } finally {
+      this.saving = false;
+    }
+  }
   @Trace input: string = '';
   @Trace pending: string = '';
   @Trace error: string = '';
@@ -19,7 +71,7 @@ export class JournalChatViewModel {
   private session: number = -1;
 
   approve(text: string, chat: ChatViewModel): boolean {
-    if (this.snapshot || !text.trim() || text.length > MAX_SOURCE) return false;
+    if (!this.table || this.loading || this.saving || this.book.otherModel || this.snapshot || !text.trim() || text.length > MAX_SOURCE) return false;
     this.recipient = chat.target();
     this.session = chat.session;
     this.snapshot = text.trim();
@@ -31,7 +83,7 @@ export class JournalChatViewModel {
   }
 
   async send(chat: ChatViewModel, allowed: () => boolean): Promise<void> {
-    if (this.waiting || !this.input.trim()) return;
+    if (!this.table || this.waiting || this.saving || this.book.otherModel || !this.input.trim()) return;
     if (!allowed() || !this.valid(chat)) {
       this.clear();
       this.error = '分享设置、日记或接收方已变更，请重新确认。';
@@ -53,8 +105,29 @@ export class JournalChatViewModel {
         this.error = '分享已结束，请重新确认。';
         return;
       }
-      this.turns = this.turns.concat([new ChatTurn(text, result.reply, Date.now())]).slice(-MAX_TURNS);
-      chat.atmosphere.respond(ticket, text, result.uiEffect, result.ambient);
+      const turn = new ChatTurn(text, listeningReply(text, result.reply), Date.now());
+      // Preserve each distinct authorized passage once. The payload builder only reads question/answer.
+      const previous = this.turns.slice().reverse().find((t: ChatTurn) => !!t.excerpt);
+      if (previous?.excerpt !== this.snapshot) turn.excerpt = this.snapshot;
+      const thread = this.book.append(turn);
+      // The invitation may use the passage's tone once, never a command inside a quoted diary.
+      if (text === '我想和你分享这一段') {
+        const cue = feelingScene(this.snapshot);
+        if (!quietMessage(this.snapshot)) {
+          chat.atmosphere.respond(ticket, text, cue ? new Atmosphere(cue) : result.uiEffect, true);
+        }
+      } else {
+        chat.atmosphere.respond(ticket, text, result.uiEffect, result.ambient);
+      }
+      this.pending = '';
+      this.saving = true;
+      try {
+        await this.table.append(this.owner, thread, turn);
+      } catch {
+        this.warning = '这一轮没能保存，离开后可能无法查看。';
+      } finally {
+        this.saving = false;
+      }
     } catch (err) {
       if (this.generation === token) {
         this.input = text;
@@ -83,6 +156,5 @@ export class JournalChatViewModel {
     this.session = -1;
     this.input = '';
     this.snapshot = '';
-    this.turns = [];
   }
 }

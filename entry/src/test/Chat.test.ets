@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { ChatTurn, chatFailure, chatPayload, describeModel, readReply, journalPayload, historyReply } from '../main/ets/model/Chat';
 import { completionBody } from '../main/ets/model/Provider';
+import { ConversationBook } from '../main/ets/model/Conversation';
 
 interface Message {
   content: string;
@@ -14,6 +15,53 @@ interface Payload {
 
 export default function chatTest() {
   describe('Chat', () => {
+    it('directoryResumesLatestThreadWithoutLeakingOtherWindows', 0, () => {
+      const book = new ConversationBook();
+      book.resume('', '2026-12-19');
+      const first = book.append(new ChatTurn('昨天', '旧消息', 1));
+      book.resume('', '2026-12-20');
+      expect(book.turns.length).assertEqual(0);
+      const today = book.append(new ChatTurn('今天', '第一段', 2));
+      book.select('');
+      expect(book.threads.length).assertEqual(2);
+      expect(book.turns.length).assertEqual(0);
+      book.append(new ChatTurn('新话题', '第二段', 3));
+      expect(book.threads.length).assertEqual(3);
+      expect(chatPayload(book.turns, '再聊聊').includes('第一段')).assertFalse();
+      book.select(today.id);
+      book.append(new ChatTurn('接着说', '嗯', 4));
+      book.resume('', '2026-12-20');
+      expect(book.current).assertEqual(today.id);
+      expect(book.turns.length).assertEqual(2);
+      book.remove(today.id);
+      expect(book.turns[0].question).assertEqual('新话题');
+      book.select(first.id);
+      expect(book.day).assertEqual('2026-12-19');
+    });
+    it('allTurnsRemainAvailableButOtherReceiversCannotAppend', 0, () => {
+      const book = new ConversationBook();
+      book.resume('demo');
+      for (let i = 0; i < 52; i++) book.append(new ChatTurn('问题' + i, '回答', i));
+      expect(book.turns.length).assertEqual(52);
+      expect(book.visible.length).assertEqual(24);
+      const id = book.current;
+      book.resume('');
+      expect(book.turns.length).assertEqual(0);
+      book.select(id);
+      expect(book.otherModel).assertTrue();
+      let rejected = false;
+      try { book.append(new ChatTurn('不同服务', '答复', 52)); } catch { rejected = true; }
+      expect(rejected).assertTrue();
+      book.resume('demo');
+      expect(book.turns[0].question).assertEqual('问题0');
+    });
+    it('archivedExcerptStaysOutOfLaterPrompts', 0, () => {
+      const t = new ChatTurn('我想和你分享这一段', '好', 10);
+      t.excerpt = '此前分享的片段';
+      const payload = journalPayload([t], '继续', '本次分享的片段', true);
+      expect(payload.includes('此前分享的片段')).assertFalse();
+      expect(payload.includes('本次分享的片段')).assertTrue();
+    });
     it('onlySendsWhitelistedChatFields', 0, () => {
       const raw = chatPayload([new ChatTurn('散步', '去哪儿？', 123456789)], '  湖边  ');
       expect(raw).assertEqual('{"scene":"free_chat","messages":[{"role":"user","content":"散步"},' +

@@ -3,6 +3,7 @@ import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { Diary, parseTags } from '../model/Diary';
 import { Draft } from '../model/Writing';
+import { ConversationStore } from './ConversationStore';
 
 const TABLE: string = 'diary';
 const CREATE_DIARY: string = `CREATE TABLE IF NOT EXISTS diary (
@@ -61,6 +62,11 @@ export class DiaryRepository {
         'slot TEXT PRIMARY KEY, diary_id INTEGER NOT NULL, data TEXT NOT NULL, changed INTEGER NOT NULL)');
       await db.executeSql('CREATE TRIGGER IF NOT EXISTS clear_diary_draft AFTER DELETE ON diary ' +
         'BEGIN DELETE FROM draft WHERE diary_id=OLD.id; END');
+      await new ConversationStore(db).prepare();
+      await db.executeSql("CREATE TRIGGER IF NOT EXISTS remove_diary_threads AFTER DELETE ON diary " +
+        "BEGIN DELETE FROM conversation_turn WHERE owner='diary-' || OLD.id; END");
+      await db.executeSql("CREATE TRIGGER IF NOT EXISTS remove_draft_threads AFTER DELETE ON draft WHEN OLD.diary_id=0 " +
+        "BEGIN DELETE FROM conversation_turn WHERE owner=OLD.slot; END");
       this.store = db;
     } catch (err) {
       throw this.failure('初始化', err.code);
@@ -72,6 +78,10 @@ export class DiaryRepository {
       throw new Error('数据库未就绪');
     }
     return this.store;
+  }
+
+  conversations(): ConversationStore {
+    return new ConversationStore(this.database());
   }
 
   async list(): Promise<Diary[]> {
@@ -135,7 +145,8 @@ export class DiaryRepository {
 
   async storeDraft(d: Draft): Promise<void> {
     try {
-      await this.database().executeSql('INSERT OR REPLACE INTO draft(slot,diary_id,data,changed) VALUES(?,?,?,?)',
+      await this.database().executeSql('INSERT INTO draft(slot,diary_id,data,changed) VALUES(?,?,?,?) ' +
+        'ON CONFLICT(slot) DO UPDATE SET diary_id=excluded.diary_id,data=excluded.data,changed=excluded.changed',
         [d.key, d.diaryId, JSON.stringify(d), d.changed]);
     } catch (err) {
       throw this.failure('暂存', err.code);
@@ -168,6 +179,9 @@ export class DiaryRepository {
       db.beginTransaction();
       started = true;
       const id = await this.writeEntry(entry);
+      if (slot.startsWith('new-')) {
+        await db.executeSql('UPDATE conversation_turn SET owner=? WHERE owner=?', ['diary-' + id, slot]);
+      }
       await this.discard(slot);
       db.commit();
       return id;

@@ -1,14 +1,21 @@
 import { common } from '@kit.AbilityKit';
 import { ProviderConfig } from '../model/Provider';
 import { Atmosphere, adjustment, pacing } from '../model/Atmosphere';
-import { ChatTurn, chatPayload, MAX_INPUT, MAX_TURNS } from '../model/Chat';
+import { ChatTurn, chatPayload, MAX_INPUT, listeningReply } from '../model/Chat';
+import { Conversation, ConversationBook } from '../model/Conversation';
+import { dayKey } from '../utils/Calendar';
 import { ChatRepository } from '../repository/ChatRepository';
 import { ChatService } from '../service/ChatService';
 import { AtmosphereViewModel } from './AtmosphereViewModel';
 
 @ObservedV2
 export class ChatViewModel {
-  @Trace turns: ChatTurn[] = [];
+  readonly book: ConversationBook = new ConversationBook();
+
+  @Computed
+  get turns(): ChatTurn[] {
+    return this.book.turns;
+  }
   @Trace draft: string = '';
   @Trace pending: string = '';
   @Trace failure: string = '';
@@ -21,8 +28,8 @@ export class ChatViewModel {
   @Trace session: number = 0;
   private config?: ProviderConfig;
   private paperEffect?: Atmosphere;
-  private localTurns: ChatTurn[] = [];
   private localDraft: string = '';
+  private unsent: Map<string, string> = new Map<string, string>();
   private generation: number = 0;
   private repository: ChatRepository = new ChatRepository();
   private service: ChatService = new ChatService();
@@ -36,26 +43,67 @@ export class ChatViewModel {
     return !!this.paperEffect && this.paperEffect === this.atmosphere.current;
   }
 
-  // A different destination always gets a new, memory-only conversation.
-  // Switching back restores the original local history and unsent draft.
+  destination(): string {
+    return this.config ? this.config.baseURL + ' · ' + this.config.model : '';
+  }
+
   select(config?: ProviderConfig): boolean {
     if (this.waiting || this.saving) return false;
     if (!this.config && !config) return true;
     this.stop();
     if (!this.config) {
-      this.localTurns = this.turns;
       this.localDraft = this.draft;
+      this.rememberDraft();
+    } else {
+      this.book.threads.forEach((row: Conversation) => {
+        if (row.recipient) this.unsent.delete(row.id);
+      });
     }
     this.session++;
     this.config = config;
     this.receiver = config?.label() ?? '';
-    this.turns = config ? [] : this.localTurns;
-    this.draft = config ? '' : this.localDraft;
-    if (!config) {
-      this.localTurns = [];
-      this.localDraft = '';
-    }
+    this.book.resume(this.destination(), dayKey());
+    this.draft = config ? '' : (this.book.current ? (this.unsent.get(this.book.current) ?? '') : this.localDraft);
     return true;
+  }
+
+  private rememberDraft(): void {
+    if (this.book.current) this.unsent.set(this.book.current, this.draft);
+  }
+
+  today(date: string = dayKey()): void {
+    if (this.waiting || this.pending || this.saving) return;
+    this.rememberDraft();
+    this.atmosphere.reset();
+    this.book.resume(this.destination(), date);
+    this.draft = this.unsent.get(this.book.current) ?? '';
+  }
+
+  openWindow(id: string): void {
+    if (this.waiting || this.pending || this.saving) return;
+    if (!id && !this.book.current && this.book.day === dayKey()) return;
+    this.rememberDraft();
+    this.atmosphere.reset();
+    if (!id) this.book.day = dayKey();
+    this.book.select(id);
+    this.draft = this.unsent.get(this.book.current) ?? '';
+  }
+
+  async deleteWindow(id: string): Promise<void> {
+    if (this.waiting || this.pending || this.saving) return;
+    this.saving = true;
+    try {
+      if (this.keep) await this.repository.table().remove('tree', id);
+      const active = id === this.book.current;
+      if (active) this.atmosphere.reset();
+      this.unsent.delete(id);
+      this.book.remove(id);
+      if (active) this.draft = this.unsent.get(this.book.current) ?? '';
+    } catch {
+      this.warning = '这一段没能删除，请重试。';
+    } finally {
+      this.saving = false;
+    }
   }
 
   async init(context: common.Context): Promise<void> {
@@ -64,18 +112,26 @@ export class ChatViewModel {
     try {
       this.keep = await this.repository.open(context);
       this.storageReady = true;
-      if (this.keep) this.turns = await this.repository.load();
+      if (this.keep) this.book.threads = await this.repository.table().load('tree');
     } catch {
       this.warning = '聊天存储暂不可用，本次仅在内存中对话。';
       this.storageReady = false;
       this.keep = false;
     } finally {
       this.saving = false;
+      this.book.resume(this.destination(), dayKey());
     }
   }
 
   async send(): Promise<void> {
     if (this.waiting || this.saving || this.pending || !this.draft.trim() || this.draft.length > MAX_INPUT) return;
+    if (this.book.otherModel) return;
+    if (this.book.day !== dayKey()) {
+      const draft = this.draft;
+      this.draft = '';
+      this.today();
+      this.draft = draft;
+    }
     this.pending = this.draft.trim();
     if (/^(请|晴空[，, ]*)?(恢复原样|恢复默认|关掉氛围|关闭特效|不要特效|跟随天气|换回实况)[。！!吧]*$/.test(this.pending)) {
       this.atmosphere.dismiss();
@@ -94,14 +150,24 @@ export class ChatViewModel {
       const ticket = this.atmosphere.ticket();
       const result = await this.service.chat(chatPayload(this.turns, text), this.config);
       if (token !== this.generation) return;
-      this.turns = this.turns.concat([new ChatTurn(text, result.reply, Date.now())]).slice(-MAX_TURNS);
+      const turn = new ChatTurn(text, listeningReply(text, result.reply), Date.now());
+      const thread = this.book.append(turn);
       const delta = adjustment(text);
       const continuingPaper = !!this.paperEffect && (delta !== 0 || !!pacing(text));
       const effect = this.atmosphere.respond(ticket, text, result.uiEffect, result.ambient);
       this.paperEffect = continuingPaper || (!result.ambient && /日记|编辑器|稿纸|纸张/.test(text)) ? effect : undefined;
       this.pending = '';
       this.waiting = false;
-      if (!this.config && this.keep && this.storageReady) await this.persist(true, this.turns);
+      if (this.keep && this.storageReady) {
+        this.saving = true;
+        try {
+          await this.repository.table().append('tree', thread, turn);
+        } catch {
+          this.warning = '这轮对话只留在内存中，未能写入设备。';
+        } finally {
+          this.saving = false;
+        }
+      }
     } catch (err) {
       if (token === this.generation) this.failure = err.message || '暂时无法回复，请重试。';
     } finally {
@@ -121,7 +187,7 @@ export class ChatViewModel {
     this.waiting = false;
   }
 
-  private async persist(enabled: boolean, rows: ChatTurn[]): Promise<boolean> {
+  private async persist(enabled: boolean, rows: Conversation[]): Promise<boolean> {
     this.saving = true;
     try {
       await this.repository.replace(enabled, rows);
@@ -137,16 +203,20 @@ export class ChatViewModel {
   }
 
   async toggleHistory(): Promise<void> {
-    if (this.config || this.saving || this.waiting || !this.storageReady) return;
-    await this.persist(!this.keep, this.turns);
+    if (this.saving || this.waiting || !this.storageReady) return;
+    await this.persist(!this.keep, this.book.threads);
   }
 
   async clear(): Promise<void> {
     if (this.saving) return;
     this.stop();
-    if (!this.config && this.storageReady && !await this.persist(this.keep, [])) return;
-    if (!this.config && !this.storageReady) this.warning = '本次会话已清空，无法确认设备存储中的记录。';
+    if (this.storageReady && !await this.persist(this.keep, [])) return;
+    if (!this.storageReady) this.warning = '本次会话已清空，无法确认设备存储中的记录。';
     this.draft = '';
-    this.turns = [];
+    this.book.threads = [];
+    this.book.select('');
+    this.unsent.clear();
+    this.localDraft = '';
+    this.today();
   }
 }

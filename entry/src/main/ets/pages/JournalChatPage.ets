@@ -1,3 +1,5 @@
+import { ConversationDirectory } from '../components/ConversationDirectory';
+import { clockText, dayKey } from '../utils/Calendar';
 import { TopBar } from '../components/Common';
 import { AtmosphereLayer } from '../components/AtmosphereLayer';
 import { ChatBubble } from '../components/ChatBubble';
@@ -23,12 +25,16 @@ export struct JournalChatPage {
   @Local preview: string = '';
   @Local body: string = '';
   @Local editing: boolean = false;
+  @Local showPassage: number = 0;
+  @Local directoryOpen: boolean = false;
   @Local compact: boolean = false;
   @Local shown: boolean = true;
   @Local expanded: boolean = false;
   private scroll: Scroller = new Scroller();
 
   aboutToAppear(): void {
+    const owner = this.source.diaryId ? 'diary-' + this.source.diaryId : this.source.draftKey;
+    this.vm.load(this.diary.conversations(), owner, this.chat);
     this.body = this.source.body;
     this.preview = this.source.selection || this.body;
   }
@@ -72,10 +78,21 @@ export struct JournalChatPage {
     this.vm.send(this.chat, () => this.allowed());
   }
 
+  private choose(id: string): void {
+    this.getUIContext().getFocusController().clearFocus();
+    this.vm.openWindow(id);
+    this.chat.atmosphere.reset();
+    this.preview = this.source.selection || this.body;
+    this.showPassage = 0;
+    this.expanded = false;
+    this.editing = false;
+    this.scroll.scrollEdge(Edge.Bottom);
+  }
+
   private endSharing(): void {
     this.getUIContext().showAlertDialog({
       title: '结束这段分享？',
-      message: '清除本次临时对话和授权，保留你写下的日记。已发出的文字无法撤回。',
+      message: '停止分享这段文字，对话仍可在目录回看。已发出的文字无法撤回。',
       primaryButton: { value: '再聊聊', action: () => {} },
       secondaryButton: { value: '结束分享', action: () => {
         this.vm.clear();
@@ -98,7 +115,7 @@ export struct JournalChatPage {
       } else {
         Row({ space: 5 }) {
           Image($r('app.media.ic_lock')).width(15).height(15).colorFilter(Theme.tint(Theme.accent))
-          Text('仅本次').fontSize(13).fontColor(Theme.accent)
+          Text('本机加密').fontSize(13).fontColor(Theme.accent)
         }.padding(9).backgroundColor(Theme.white).borderRadius(16)
       }
     }.width('100%').padding({ left: 5, right: 16, top: 8, bottom: 8 })
@@ -111,7 +128,7 @@ export struct JournalChatPage {
     Column({ space: 9 }) {
       Row({ space: 8 }) {
         Image($r('app.media.ic_book')).width(19).height(19).colorFilter(Theme.tint(Theme.accent))
-        Text('本次分享').fontWeight(FontWeight.Medium).fontSize(16).fontColor(Theme.ink)
+        Text(this.vm.turns.length ? '接着聊 · 确认片段' : '本次分享').fontWeight(FontWeight.Medium).fontSize(16).fontColor(Theme.ink)
         Blank()
         if (this.source.selection) {
           Text('选段').fontSize(13).fontColor(Theme.accent).onClick(() => this.preview = this.source.selection)
@@ -124,7 +141,7 @@ export struct JournalChatPage {
         .padding(12).borderRadius(13).onChange((value: string) => this.preview = value)
       if (this.sharing) {
         Text(this.preview.length > MAX_SOURCE ? '超过 1200 字，请先删减。' :
-          '每轮只发送这段文字和本次最近 4 轮对话。改这里不影响日记，退出即清空对话。')
+          '每轮发送此片段和当前对话最近 4 轮。片段和问答随日记在本机加密保存。')
           .fontSize(13).lineHeight(20).fontColor(this.preview.length > MAX_SOURCE ? Theme.red : Theme.soft)
       } else {
         Text('已禁止分享日记，可在“我的 → 数据与隐私”中开启。').fontSize(14).fontColor(Theme.red)
@@ -167,15 +184,30 @@ export struct JournalChatPage {
   conversation() {
     Scroll(this.scroll) {
       Column({ space: 13 }) {
-        if (!this.vm.snapshot) {
-          this.invitation()
+        if (this.vm.turns.length > this.vm.book.limit) {
+          Button('查看更早的对话').height(32).fontSize(13).fontColor(Theme.accent).backgroundColor(Theme.white)
+            .onClick(() => this.vm.book.limit += 24)
         }
-        ForEach(this.vm.turns, (turn: ChatTurn) => {
+        ForEach(this.vm.book.visible, (turn: ChatTurn) => {
           Column({ space: 10 }) {
+            if (turn.excerpt) {
+              Column({ space: 4 }) {
+                Text(dayKey(new Date(turn.time)).slice(5) + '  ' + clockText(turn.time) + '  ·  ' +
+                  (this.showPassage === turn.time ? '收起片段' : '查看当时的片段'))
+                  .fontSize(12).fontColor(Theme.accent)
+                if (this.showPassage === turn.time) {
+                  Text(turn.excerpt).fontSize(14).fontColor(Theme.ink).lineHeight(22)
+                }
+              }.padding({ top: 6, bottom: 6, left: 12, right: 12 }).borderRadius(15).backgroundColor('#EDFFFFFF')
+              .onClick(() => this.showPassage = this.showPassage === turn.time ? 0 : turn.time)
+            }
             ChatBubble({ text: turn.question, mine: true, vm: this.chat.atmosphere })
             ChatBubble({ text: turn.answer, mine: false, vm: this.chat.atmosphere })
           }.width('100%')
-        }, (turn: ChatTurn) => turn.time.toString())
+        }, (turn: ChatTurn) => this.vm.book.current + '-' + turn.time.toString())
+        if (!this.vm.snapshot && !this.vm.book.otherModel && !this.vm.loading) {
+          this.invitation()
+        }
         if (this.vm.pending) {
           ChatBubble({ text: this.vm.pending, mine: true, vm: this.chat.atmosphere })
           Text('晴空正在读…').fontSize(14).fontColor(Theme.soft).backgroundColor(Theme.white)
@@ -183,11 +215,11 @@ export struct JournalChatPage {
         }
       }.width('100%').padding({ left: 17, right: 17, top: 12, bottom: 8 })
       .onSizeChange(() => {
-        if (this.vm.snapshot) this.scroll.scrollEdge(Edge.Bottom);
+        if (!this.showPassage && this.vm.book.limit === 24) this.scroll.scrollEdge(Edge.Bottom);
       })
     }.width('100%').layoutWeight(1).scrollBar(BarState.Off).align(Alignment.Top)
     .onSizeChange(() => {
-      if (this.vm.snapshot) this.scroll.scrollEdge(Edge.Bottom);
+      if (!this.showPassage && this.vm.book.limit === 24) this.scroll.scrollEdge(Edge.Bottom);
     })
   }
 
@@ -248,17 +280,40 @@ export struct JournalChatPage {
         }.width('100%').height('100%').hitTestBehavior(HitTestMode.None)
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
         Column() {
-          this.top()
-          this.notebook()
-          this.conversation()
-          if (!this.compact && !this.editing && !this.expanded) {
+          Column() {
+            this.top()
+            ConversationDirectory({ book: this.vm.book, busy: this.vm.waiting || this.vm.loading || this.vm.saving,
+              expanded: (open: boolean) => this.directoryOpen = open,
+              choose: (id: string) => this.choose(id), remove: (id: string) => {
+                if (id === this.vm.book.current) this.choose('');
+                this.vm.deleteWindow(id);
+              } })
+          }.width('100%').backgroundColor('#F2F4F8F8').borderRadius({ bottomLeft: 22, bottomRight: 22 })
+          if (this.vm.warning) {
+            Text(this.vm.warning).fontSize(13).fontColor(Theme.red).padding(6).backgroundColor(Theme.white)
+          }
+          if (this.directoryOpen) {
+            Blank().layoutWeight(1).width('100%')
+          } else {
+            this.notebook()
+            this.conversation()
+          }
+          if (!this.compact && !this.editing && !this.expanded &&
+            (this.directoryOpen || this.vm.snapshot || this.vm.turns.length < 2)) {
             Row() {
               Blank()
               Image(this.writer).width(205).height(136).objectFit(ImageFit.Contain)
                 .accessibilityText('湖岸边坐着写日记的晴空')
             }.width('100%').height(131).hitTestBehavior(HitTestMode.None)
           }
-          this.dock()
+          if (this.vm.loading) {
+            LoadingProgress().width(28).height(28)
+          } else if (this.vm.book.otherModel) {
+            Text('其他模型的对话仅供回看，可开启新对话。').fontSize(14).fontColor(Theme.ink)
+              .backgroundColor(Theme.white).padding(14)
+          } else {
+            this.dock()
+          }
         }.width('100%').height('100%')
       }.width('100%').height('100%').backgroundColor('#DAE6E8')
       .onAreaChange((_, area: Area) => this.compact = Number(area.height) < 580)

@@ -30,7 +30,7 @@ export struct DiaryDetail {
   private askRemove(): void {
     this.getUIContext().showAlertDialog({
       title: '删除这篇日记？',
-      message: '关联草稿和回信也会一并删除，操作无法恢复。',
+      message: '关联草稿、这篇日记的对话和回信都会删除，操作无法恢复。',
       primaryButton: { value: '取消', action: () => {} },
       secondaryButton: { value: '确认删除', fontColor: Theme.red, action: () => this.remove() }
     });

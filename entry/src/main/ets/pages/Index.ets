@@ -189,7 +189,7 @@ struct Index {
     } else if (name === 'forecast') {
       ForecastPage({ vm: this.weather, stack: this.stack })
     } else if (name === 'tree') {
-      TreeHolePage({ vm: this.chat, stack: this.stack, source: param as WritingSource,
+      TreeHolePage({ vm: this.chat, today: this.today, stack: this.stack, source: param as WritingSource,
         live: this.weather.report?.scene ?? 'overcast', active: this.active })
     } else if (name === 'model') {
       ModelPage({ chat: this.chat, stack: this.stack })

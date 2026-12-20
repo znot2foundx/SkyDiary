@@ -86,8 +86,8 @@ export struct ModelPage {
     if (external && !config) return;
     this.getUIContext().showAlertDialog({
       title: config ? '启用外部模型？' : '切回本地模型？',
-      message: (config ? config.label() + '\n此后新对话和确认分享的文字将发往该服务，可能计费。不会转发本地聊天记录。' :
-        '将恢复原来的本地聊天。') + (this.chat.receiver ? '当前外部临时会话和未发送文字将清除。' : ''),
+      message: (config ? config.label() + '\n此后新对话和确认分享的文字将发往该服务，可能计费。同一地址和模型可续聊，不会转发其它模型的记录。' :
+        '将恢复原来的本地聊天。') + (this.chat.receiver ? '未发送的外部消息将清除。' : ''),
       primaryButton: { value: '取消', action: () => {} },
       secondaryButton: { value: '确认切换', action: () => this.activate(config) }
     });
@@ -195,7 +195,7 @@ export struct ModelPage {
             .onClick(() => this.confirmTrial(true))
           Text('移除配置').height(36).fontSize(14).fontColor(Theme.red).onClick(() => {
             this.getUIContext().showAlertDialog({ title: '移除已存配置？',
-              message: '删除安全存储里的地址、模型和密钥。当前启用的临时会话不变，可切回本地结束。',
+              message: '删除安全存储里的地址、模型和密钥。当前启用的连接不变，可切回本地结束。',
               primaryButton: { value: '取消', action: () => {} },
               secondaryButton: { value: '移除', fontColor: Theme.red, action: () => this.removeSaved() } });
           })

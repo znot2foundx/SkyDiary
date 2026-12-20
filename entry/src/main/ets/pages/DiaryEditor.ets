@@ -131,6 +131,9 @@ export struct DiaryEditor {
 
   private source(): WritingSource {
     const source = new WritingSource();
+    source.draftKey = this.slot;
+    source.diaryId = this.initial.id;
+    source.version = this.initial.updatedAt;
     source.body = this.content;
     source.selection = this.selection;
     source.editorIndex = this.stack.size() - 1;
@@ -225,7 +228,7 @@ export struct DiaryEditor {
       buttons: [
         { value: '继续写', action: () => {} },
         { value: '保留草稿', action: () => this.leaveDraft() },
-        { value: '放弃修改', fontColor: Theme.red, action: () => this.discard() }
+        { value: this.initial.id ? '放弃修改' : '放弃草稿和对话', fontColor: Theme.red, action: () => this.discard() }
       ]
     });
   }

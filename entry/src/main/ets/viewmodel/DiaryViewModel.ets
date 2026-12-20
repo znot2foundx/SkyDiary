@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { DiaryRepository } from '../repository/DiaryRepository';
+import { ConversationStore } from '../repository/ConversationStore';
 import { Diary, sortDiary } from '../model/Diary';
 import { Draft } from '../model/Writing';
 
@@ -27,6 +28,10 @@ export class DiaryViewModel {
     } finally {
       this.loading = false;
     }
+  }
+
+  conversations(): ConversationStore {
+    return this.repository.conversations();
   }
 
   find(id: number): Diary | undefined {
