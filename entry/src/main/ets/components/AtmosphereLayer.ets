@@ -1,3 +1,4 @@
+import { displaySync } from '@kit.ArkGraphics2D';
 import { sceneForEffect } from '../model/Atmosphere';
 import { AtmosphereViewModel } from '../viewmodel/AtmosphereViewModel';
 
@@ -135,11 +136,6 @@ struct WeatherMotion {
     c.fillStyle = glow;
     c.fillRect(0, 0, w, h);
     c.fillStyle = '#EFFFFEE9';
-    for (let i = 0; i < 19; i++) {
-      const x = w * (0.35 + ((i * 31) % 53) / 125);
-      const y = h * (0.505 + ((i * 61) % 83) / 1320);
-      c.fillRect(x, y, w * (0.018 + 0.009 * (i % 5)), 1.2);
-    }
     if (!night) return;
     for (let i = 0; i < 48; i++) {
       const x = w * ((i * 67 + 5) % 103) / 103;
@@ -208,45 +204,91 @@ struct WeatherMotion {
   }
 }
 
-// The second layer is cropped to the waterline, so the lake can move at a
-// different speed from the sky without a second full-screen canvas.
+// Only the water strip is repainted. Independent phases keep the distant
+// glints and nearby ripples from moving like one rigid sheet.
 @ComponentV2
 struct Ripples {
   @Require @Param scene: string;
   @Param tempo: number = 1;
-  @Local moving: boolean = false;
   private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true));
+  private sync?: displaySync.DisplaySync;
+  private time: number = 0;
+  private last: number = 0;
+
+  private start(): void {
+    if (this.sync) return;
+    const sync = displaySync.create();
+    sync.setExpectedFrameRateRange({ min: 15, expected: 30, max: 30 });
+    sync.on('frame', (frame: displaySync.IntervalInfo) => {
+      if (!this.sync) return;
+      if (this.last > 0) {
+        this.time += Math.min(0.08, Math.max(0, (frame.timestamp - this.last) / 1e9)) * this.tempo;
+      }
+      this.last = frame.timestamp;
+      this.paint();
+    });
+    this.sync = sync;
+    sync.start();
+  }
+
+  aboutToDisappear(): void {
+    this.sync?.stop();
+    this.sync?.off('frame');
+    this.sync = undefined;
+    this.last = 0;
+  }
 
   private paint(): void {
     const c = this.ctx;
     const w = c.width;
     const h = c.height;
-    if (!w || !h) return;
+    if (w <= 0 || h <= 0) return;
     c.clearRect(0, 0, w, h);
     const coast = this.scene === 'coast';
     const rain = /rain|storm/i.test(this.scene);
+    const t = this.time * (coast ? 1.24 : 1);
     c.lineCap = 'round';
-    for (let i = 0; i < (coast ? 35 : 26); i++) {
-      const x = w * (0.215 + (i * 47 % 103) / 176);
-      const y = h * (0.09 + ((i * 19 + i * i * 3) % 89) / 108);
+    for (let i = 0; i < (coast ? 29 : 22); i++) {
+      const depth = (i * 41 % 97) / 97;
+      const u = (t / (3.7 + i % 6 * 0.51) + i * 0.618) % 1;
+      const light = Math.sin(Math.PI * u);
+      const phase = t * (1.1 + 0.17 * (i % 4)) + i * 2.4;
+      const spread = coast ? 0.69 : 0.42 + 0.12 * (1 - depth);
+      const anchor = 0.51 + spread * ((i * 67 % 101) / 101 - 0.5);
+      const byBoat = !coast && depth > 0.64 && depth < 0.94 && anchor > 0.37 && anchor < 0.64;
+      const x = w * (byBoat ? (i % 2 ? 0.32 : 0.68) : anchor) + (4 + 5 * depth) * Math.sin(phase * 0.52);
+      // Leave the distant headland and the painted boat clear.
+      const y = h * (0.22 + 0.66 * depth) + Math.cos(phase) * (0.5 + depth) + u * (coast ? 6 : 3);
+      const len = w * (coast ? 0.067 : 0.043) * (0.55 + depth) * (0.25 + 0.9 * light);
+      c.globalAlpha = (0.32 + 0.42 * depth) * light * light;
+      c.strokeStyle = i % 3 === 0 ? '#FFFFFF' : '#FFF6D8';
+      c.lineWidth = 0.65 + depth * 0.88;
       c.beginPath();
-      c.strokeStyle = i % 3 ? '#ECFFFCE8' : '#C1FFFFFF';
-      c.lineWidth = i % 4 ? 1.55 : 2.4;
-      const l = w * (0.02 + (i * 13 % 7) * (coast ? 0.017 : 0.008));
-      c.moveTo(x - l, y);
-      if (rain) c.bezierCurveTo(x - l, y - 4, x + l, y - 4, x + l, y);
-      else c.bezierCurveTo(x - l * 0.3, y - 2.8, x + l * 0.3, y + 2.8, x + l, y);
+      c.moveTo(x - len, y + Math.sin(phase) * 1.4);
+      c.bezierCurveTo(x - len * 0.38, y + 2.1 * Math.cos(phase), x + len * 0.42,
+        y - 2.1 * Math.sin(phase), x + len, y + Math.cos(phase) * 1.2);
       c.stroke();
     }
+    if (rain) {
+      for (let i = 0; i < 9; i++) {
+        const u = (t / (1.7 + i % 4 * 0.28) + i * 0.37) % 1;
+        c.globalAlpha = 0.68 * Math.sin(Math.PI * Math.sqrt(u));
+        c.strokeStyle = '#E5F7FA';
+        c.lineWidth = 1;
+        c.beginPath();
+        c.ellipse(w * (0.28 + (i * 31 % 59) / 122), h * (0.22 + (i * 51 % 83) / 130),
+          1 + 13 * u, 0.3 + 2.7 * u, 0, 0, 2 * Math.PI);
+        c.stroke();
+      }
+    }
+    c.globalAlpha = 1;
   }
 
   build() {
-    Canvas(this.ctx).width('100%').height('100%').onReady(() => this.paint()).onSizeChange(() => this.paint())
-      .translate({ x: this.moving ? '5%' : '-5%', y: this.moving ? 4 : -4 })
-      .opacity(this.moving ? 0.9 : 0.16)
-      .animation({ duration: Math.round((this.scene === 'coast' ? 1950 : 2850) / this.tempo),
-        iterations: -1, playMode: PlayMode.Alternate, curve: Curve.EaseInOut })
-      .onAppear(() => this.moving = true)
+    Canvas(this.ctx).width('100%').height('100%').onReady(() => {
+      this.paint();
+      this.start();
+    })
   }
 }
 
@@ -266,13 +308,13 @@ export struct LakeScene {
           if (this.animate && !this.reduced) {
             ForEach([this.tempo], (rate: number) => {
               WeatherMotion({ scene: name, tempo: rate })
-              Column() {
-                Blank().height('49%')
-                Row() {
-                  Ripples({ scene: name, tempo: rate })
-                }.width('100%').height('13%')
-              }.width('100%').height('100%')
             }, (rate: number) => rate.toString())
+            Column() {
+              Blank().height('49%')
+              Row() {
+                Ripples({ scene: name, tempo: this.tempo })
+              }.width('100%').height('13%')
+            }.width('100%').height('100%')
           }
         }.width('100%').height('100%')
         .transition(TransitionEffect.OPACITY.animation({ duration: this.reduced ? 0 : 850, curve: Curve.EaseInOut }))
