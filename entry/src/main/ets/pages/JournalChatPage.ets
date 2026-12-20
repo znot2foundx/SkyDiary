@@ -217,7 +217,7 @@ export struct JournalChatPage {
       .onSizeChange(() => {
         if (!this.showPassage && this.vm.book.limit === 24) this.scroll.scrollEdge(Edge.Bottom);
       })
-    }.width('100%').layoutWeight(1).scrollBar(BarState.Off).align(Alignment.Top)
+    }.id('journalMessages').width('100%').height('100%').clip(true).scrollBar(BarState.Off).align(Alignment.Top)
     .onSizeChange(() => {
       if (!this.showPassage && this.vm.book.limit === 24) this.scroll.scrollEdge(Edge.Bottom);
     })
@@ -292,20 +292,18 @@ export struct JournalChatPage {
           if (this.vm.warning) {
             Text(this.vm.warning).fontSize(13).fontColor(Theme.red).padding(6).backgroundColor(Theme.white)
           }
-          if (this.directoryOpen) {
-            Blank().layoutWeight(1).width('100%')
-          } else {
+          if (!this.directoryOpen) {
             this.notebook()
-            this.conversation()
           }
-          if (!this.compact && !this.editing && !this.expanded &&
-            (this.directoryOpen || this.vm.snapshot || this.vm.turns.length < 2)) {
-            Row() {
-              Blank()
+          Stack({ alignContent: Alignment.BottomEnd }) {
+            if (!this.compact) {
               Image(this.writer).width(205).height(136).objectFit(ImageFit.Contain)
-                .accessibilityText('湖岸边坐着写日记的晴空')
-            }.width('100%').height(131).hitTestBehavior(HitTestMode.None)
-          }
+                .id('shoreWriter').hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+            }
+            if (!this.directoryOpen) {
+              this.conversation()
+            }
+          }.layoutWeight(1).width('100%').clip(true)
           if (this.vm.loading) {
             LoadingProgress().width(28).height(28)
           } else if (this.vm.book.otherModel) {
