@@ -208,7 +208,7 @@ test('Qwen uses scene enum only on invitation, preserving the ordinary chat and 
   assert.deepEqual(request.format.properties.scene.enum, ['sunshine', 'light_rain', 'starry_sky', 'snowfall', 'thunderstorm', 'mist',
     'blossom', 'forest', 'coast', 'celebration', 'sunset', 'reset', 'none']);
   assert.deepEqual(qwenRequest(buildMessages(body), 'free_chat').format.required, ['reply']);
-  assert.deepEqual(qwenRequest(messages, 'letter').format.required, ['reply']);
+  assert.deepEqual(qwenRequest(messages, 'letter').format.required, ['reply', 'wish']);
   const result = qwenReply({ response: '{"scene":"light_rain","reply":"一起坐坐吧。"}' }, 'free_chat');
   assert.equal(chatEffect(messages.at(-1).content, result.uiEffect).type, 'light_rain');
   assert.equal(result.reply, '一起坐坐吧。');
@@ -226,6 +226,16 @@ test('HTTP keeps text when the suggestion is missing or malformed, never replays
     { reply: '好呀', uiEffect: { type: 'sunshine', duration: 15, intensity: 0.7 } });
   assert.deepEqual(await (await call({ ...body, messages: [...invitation.messages,
     { role: 'assistant', content: '好呀' }, question] })).json(), { reply: '好呀' });
+});
+
+test('local letter separates the closing wish, validates both parts and keeps them out of other scenes', () => {
+  const reply = { response: JSON.stringify({ reply: '好喜欢这一句。', wish: '愿你常去走走。' }) };
+  assert.equal(qwenReply(reply, 'letter'), '好喜欢这一句。\n\n愿你常去走走。');
+  const repeated = { response: JSON.stringify({ reply: '喜欢这句。愿你常去走走。', wish: '愿你常去走走' }) };
+  assert.equal(qwenReply(repeated, 'letter'), '喜欢这句。愿你常去走走。');
+  assert.equal(qwenReply(reply, 'free_chat'), '');
+  assert.equal(qwenReply({ response: '{"reply":"嗯","wish":" "}' }, 'letter'), '');
+  assert.equal(qwenReply({ response: '{"reply":"嗯","wish":"好","scene":"coast"}' }, 'letter'), '');
 });
 
 test('authorized journal chat keeps a bounded snapshot separate from the actionable last message', async t => {

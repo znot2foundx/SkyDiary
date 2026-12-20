@@ -248,8 +248,10 @@ export struct WritingPage {
     }
     Text('本次分享').fontSize(15).fontColor(Theme.accent).fontWeight(FontWeight.Medium)
     Text(this.material).fontSize(15).lineHeight(25).fontColor(Theme.soft).copyOption(CopyOptions.InApp)
-    if (this.args.scene === 'polish' && this.vm.result.replace(/[，。！？、\s]/g, '') === this.material.replace(/[，。！？、\s]/g, '')) {
-      Text('这一版改动很少。返回调整后可选择另一种写法。').fontSize(13).fontColor(Theme.soft)
+    if (this.args.scene !== 'letter' &&
+      (this.args.scene === 'draft' ? this.generated.content : this.vm.result).replace(/[，。！？、\s]/g, '') ===
+        this.material.replace(/[，。！？、\s]/g, '')) {
+      Text('这一版改动很少。可以返回调整，换个写法再试。').fontSize(13).fontColor(Theme.soft)
     }
     Button('返回调整').fontSize(14).fontColor(Theme.accent).backgroundColor(Theme.mint)
       .onClick(() => this.vm.reset()).enabled(!this.saving)

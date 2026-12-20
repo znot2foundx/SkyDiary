@@ -86,6 +86,7 @@ for (const [scene, source, question, expected, step] of cases) {
     if (source.includes('不用换背景') && /[雨雪]停|放晴|转晴|天晴/.test(reply)) flags.push('疑似补写天气变化');
     if (scene === 'letter') {
       if (/^(读到|看到|从你的文字)|文笔|写得|说明你/.test(reply)) flags.push('可能在点评文章');
+      if (/上次你|记得你|我看见你|我想起|我猜你|你一定|你肯定|你是不是/.test(reply)) flags.push('可能猜测经历或感受');
       if (reply.length < 65 || !reply.includes('\n')) flags.push('回信篇幅或分段需核对');
     }
     if (/作为一个|作为AI|作为一名|\[你的名字\]|祝您|再接再厉/.test(reply)) flags.push('套语或占位符');

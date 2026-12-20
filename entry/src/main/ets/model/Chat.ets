@@ -107,7 +107,12 @@ interface ModelText extends ChatResponse {
 export function unpackReply(raw: string, writing: boolean = false, depth: number = 0): ChatResult {
   if (depth > 2 || raw.length > 4096) throw new Error('回复内容无效');
   const value = raw.trim().replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
-  const marker = value.search(/\x60{3}|\{\s*["'“]|\[\s*\{|^(?:\{|\[)|<think>|["'“]?(?:uiEffect|reply|intensity|duration|scene)["'”]?\s*[:：]/i);
+  // A few compatible services serialize the message content twice.
+  if (/^"\s*(?:\{|\[|\x60{3})/.test(value)) {
+    const decoded = JSON.parse(value) as string;
+    return unpackReply(decoded, writing, depth + 1);
+  }
+  const marker = value.search(/\x60{3}|\{\s*\\?["'“]|\[\s*\{|^(?:\{|\[)|<think>|["'“]?(?:uiEffect|reply|intensity|duration|scene)["'”]?\s*[:：]/i);
   let reply = (marker < 0 ? value : value.slice(0, marker)).trim();
   let effect: Atmosphere | undefined = undefined;
   if (marker >= 0 && !value.slice(marker).startsWith('<think>')) {

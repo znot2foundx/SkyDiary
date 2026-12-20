@@ -87,6 +87,13 @@ export default function providerTest() {
         expect(completionResult(completion(content), true, '').uiEffect === undefined).assertTrue();
       }
     });
+    it('nestedOrDoubleEncodedEnvelopesStayOutOfChat', 0, () => {
+      const text = '{"reply":"听你说。","uiEffect":{"type":"forest"}}';
+      expect(completionResult(completion(JSON.stringify(text)), false, '来点森林').reply).assertEqual('听你说。');
+      expect(completionResult(completion('好呀\n' + JSON.stringify(text).slice(1, -1)), false, '聊聊').reply)
+        .assertEqual('好呀');
+      expect(completionResult(completion('{"reply":' + JSON.stringify(text) + '}'), false, '你好').reply).assertEqual('听你说。');
+    });
     it('malformedMetadataNeverAppearsAsAnAnswer', 0, () => {
       expect(completionResult(completion('好呀\n\x60\x60\x60json\n{"reply":'), false, '你好').reply).assertEqual('好呀');
       expect(completionResult(completion('{"reply":"换个{颜色}吧"}'), false, '嗯').reply).assertEqual('换个{颜色}吧');

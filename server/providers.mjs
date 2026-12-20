@@ -15,7 +15,7 @@ export async function modelAvailable() {
 function options(scene) {
   const short = scene === 'free_chat' || scene === 'excerpt';
   return {
-    temperature: scene === 'polish' ? 0.25 : (scene === 'draft' ? 0.38 : (scene === 'letter' ? 0.29 : 0.55)),
+    temperature: scene === 'polish' ? 0.25 : (scene === 'draft' ? 0.2 : (scene === 'letter' ? 0.15 : 0.55)),
     maxTokens: short ? 220 : (scene === 'letter' ? 440 : 1750)
   };
 }
@@ -24,11 +24,20 @@ function options(scene) {
 // ChatML format with a constrained JSON reply, escaping reserved delimiters.
 export function qwenRequest(messages, scene) {
   const draft = scene === 'draft';
+  const letter = scene === 'letter';
   const guide = scene === 'free_chat' ? sceneInstruction(sceneRequest(messages)) : '';
   const instruction = draft ? '请分别把短标题写进 title，第一人称正文写进 reply。不要在正文重复标题。' :
+    letter ? '只返回 JSON。reply 里用几句平常话回应来信末句里的心愿或转折，只谈信里已经发生的事。reply 不写祝福。wish 里单独写一句对眼前这件事的祝福。' :
     '只返回一个 JSON 对象，reply 字段是可以直接发给用户的中文正文。';
   const lines = messages.map(({ role, content }) => {
     if (!['user', 'assistant', 'system'].includes(role)) throw new Error('invalid_role');
+    // Keep assistant examples in the same format as the constrained answer.
+    if (role === 'assistant' && draft) {
+      const [title, ...body] = content.split('\n');
+      content = JSON.stringify({ title, reply: body.join('\n') });
+    } else if (role === 'assistant' && scene === 'polish') {
+      content = JSON.stringify({ reply: content });
+    }
     const safe = content.replaceAll('<|', '＜|').replaceAll('|>', '|＞');
     const format = role === 'system' ? instruction + guide : '';
     return '<|im_start|>' + role + '\n' + safe + format + '<|im_end|>\n';
@@ -39,21 +48,34 @@ export function qwenRequest(messages, scene) {
     format: { type: 'object', properties: {
       ...(draft ? { title: { type: 'string' } } : {}),
       ...(guide ? { scene: { type: 'string', enum: [...scenes, 'reset', 'none'] } } : {}),
-      reply: { type: 'string' }
-    }, required: draft ? ['title', 'reply'] : (guide ? ['scene', 'reply'] : ['reply']), additionalProperties: false }
+      reply: { type: 'string' },
+      ...(letter ? { wish: { type: 'string' } } : {})
+    }, required: draft ? ['title', 'reply'] : (guide ? ['scene', 'reply'] : (letter ? ['reply', 'wish'] : ['reply'])), additionalProperties: false }
   };
+}
+
+function letterText(reply, wish) {
+  const closing = wish.trim().replace(/([^。！？!?…])$/u, '$1。');
+  const body = reply.trim();
+  // A small model can copy the closing into both fields with different punctuation.
+  const compact = s => s.replace(/[\p{P}\s]/gu, '');
+  if (compact(body).endsWith(compact(closing))) return body;
+  return body + '\n\n' + closing;
 }
 
 export function qwenReply(data, scene) {
   try {
     const result = JSON.parse(data.response);
     const draft = scene === 'draft';
+    const letter = scene === 'letter';
+    if (letter && (typeof result.wish !== 'string' || !result.wish.trim())) return '';
     const decorated = scene === 'free_chat' && Object.hasOwn(result, 'scene');
-    if (Object.keys(result).length !== (draft || decorated ? 2 : 1) ||
+    if (Object.keys(result).length !== (draft || decorated || letter ? 2 : 1) ||
         typeof result.reply !== 'string' || !result.reply.trim()) return '';
     if (draft && (typeof result.title !== 'string' || !result.title.trim() ||
         result.title.length > 60 || /[\r\n]/.test(result.title))) return '';
-    const text = draft ? result.title.trim() + '\n' + result.reply.trim() : result.reply;
+    const text = draft ? result.title.trim() + '\n' + result.reply.trim() :
+      (letter ? letterText(result.reply, result.wish) : result.reply);
     if (/<\/?think>|<\|im_|^\s*(?:首先[，,]用户|用户(?:要求|说[：:])|我需要(?:遵守|根据))/im.test(text)) return '';
     return decorated ? { reply: text, uiEffect: { type: result.scene } } : text;
   } catch {
@@ -63,6 +85,7 @@ export function qwenReply(data, scene) {
 
 async function generate(messages, signal, scene) {
   const settings = options(scene);
+  if (scene === 'free_chat' && messages[1]?.content.startsWith('【本次日记摘录】')) settings.temperature = 0.2;
   const structured = /^qwen3:4b$/i.test(model);
   const result = await fetch('http://127.0.0.1:11434/api/' + (structured ? 'generate' : 'chat'), {
     method: 'POST', signal, redirect: 'error',
