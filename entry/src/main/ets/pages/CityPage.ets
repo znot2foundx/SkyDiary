@@ -11,7 +11,7 @@ export struct CityPage {
 
   @Computed
   get cities(): City[] {
-    return CITIES.filter((city: City) => city.name.includes(this.query.trim()));
+    return CITIES.filter((city: City) => city.name.includes(this.query.trim().replace(/市$/, '')));
   }
 
   build() {
@@ -20,7 +20,7 @@ export struct CityPage {
         Row() {
           TopBar({ title: '天气城市', back: () => this.stack.pop() })
         }.width('100%')
-        Search({ value: this.query, placeholder: '输入城市名称' }).height(46)
+        Search({ value: this.query, placeholder: '搜索 ' + CITIES.length + ' 座城市' }).height(46)
           .backgroundColor(Theme.white).onChange((value: string) => this.query = value)
         Text('当前城市  ·  ' + this.vm.city.name + '      仅使用城市中心坐标')
           .fontSize(13).fontColor(Theme.soft)
@@ -39,7 +39,7 @@ export struct CityPage {
               }
             }, (city: City) => city.name)
           }.width('100%').columnsTemplate('1fr 1fr 1fr').rowsGap(10).columnsGap(10)
-          .layoutWeight(1).scrollBar(BarState.Off)
+          .layoutWeight(1).scrollBar(BarState.Auto)
         } else {
           Text('暂未收录这座城市，试试附近城市。').fontSize(15).fontColor(Theme.soft)
         }

@@ -1,3 +1,4 @@
+import { Landscape } from '../model/Landscape';
 import { AtmosphereLayer } from '../components/AtmosphereLayer';
 import { AtmosphereViewModel } from '../viewmodel/AtmosphereViewModel';
 import { Diary, EditorArgs, parseTags } from '../model/Diary';
@@ -12,7 +13,7 @@ import { notice } from '../utils/Notice';
 
 @ComponentV2
 export struct DiaryEditor {
-  @Param live: string = 'overcast';
+  @Param live: Landscape = new Landscape();
   @Param paper: string = Theme.paper;
   @Require @Param atmosphere: AtmosphereViewModel;
   @Require @Param vm: DiaryViewModel;

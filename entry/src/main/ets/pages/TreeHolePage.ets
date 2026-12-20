@@ -1,3 +1,4 @@
+import { Landscape } from '../model/Landscape';
 import { ConversationDirectory } from '../components/ConversationDirectory';
 import { ChatBubble } from '../components/ChatBubble';
 import { HistoryChoice } from '../components/HistoryChoice';
@@ -12,7 +13,7 @@ import { ChatViewModel } from '../viewmodel/ChatViewModel';
 @ComponentV2
 export struct TreeHolePage {
   @Require @Param today: string;
-  @Param live: string = 'overcast';
+  @Param live: Landscape = new Landscape();
   @Param active: boolean = true;
   @Local shown: boolean = true;
   @Local roomy: boolean = true;

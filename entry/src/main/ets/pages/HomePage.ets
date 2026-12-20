@@ -1,5 +1,5 @@
 import { LakeScene } from '../components/AtmosphereLayer';
-import { darkScene } from '../model/Weather';
+import { darkScene, windLabel } from '../model/Weather';
 import { Theme } from '../constants/Theme';
 import { WeatherViewModel } from '../viewmodel/WeatherViewModel';
 import { Diary } from '../model/Diary';
@@ -37,7 +37,7 @@ export struct HomePage {
 
   @Computed
   get ink(): string {
-    return darkScene(this.weather.report?.scene ?? 'overcast') ? '#FFFCF1' : '#203D4C';
+    return darkScene(this.weather.sky.scene) ? '#FFFCF1' : '#203D4C';
   }
 
   @Builder
@@ -62,6 +62,10 @@ export struct HomePage {
           }
           Text(this.weather.report.low + '° / ' + this.weather.report.high + '°    湿度 ' +
             this.weather.report.humidity + '%').fontColor(this.ink).fontSize(14)
+          if (!this.compact && this.weather.report.feels !== undefined && this.weather.report.wind !== undefined) {
+            Text('体感 ' + Math.round(this.weather.report.feels) + '°    ' +
+              windLabel(this.weather.report.wind, this.weather.report.bearing)).fontSize(13).fontColor(this.ink)
+          }
         }.alignItems(HorizontalAlign.Start).onClick(() => this.forecast())
         .accessibilityGroup(true).accessibilityDescription('查看三日预报')
       } else {
@@ -99,8 +103,9 @@ export struct HomePage {
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
       Stack() {
-        LakeScene({ scene: this.weather.report?.scene ?? 'overcast', reduced: this.reduced,
-          animate: this.visible && !!this.weather.report })
+        LakeScene({ scene: this.weather.sky.scene, sky: this.weather.sky, warmth: this.weather.sky.warmth,
+          density: this.weather.sky.density, reduced: this.reduced,
+          animate: this.visible })
       }.width('100%').height('100%').hitTestBehavior(HitTestMode.None)
         .backgroundColor(this.ink === '#FFFCF1' ? '#374D65' : '#ADC4CF')
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
@@ -108,7 +113,7 @@ export struct HomePage {
         this.temperature()
       }.width(this.wide ? '49%' : '100%')
       Column() {
-        Blank().height(this.compact ? '0%' : '30%').constraintSize({ minHeight: this.compact ? 183 : 227 })
+        Blank().height(this.compact ? '0%' : '30%').constraintSize({ minHeight: this.compact ? 183 : 248 })
         this.pullTab()
       }.alignItems(HorizontalAlign.Start).width(43).height('100%')
       Column() {

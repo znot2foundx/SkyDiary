@@ -1,3 +1,5 @@
+import { Landscape } from '../model/Landscape';
+import { CloudDrift } from './CloudDrift';
 import { displaySync } from '@kit.ArkGraphics2D';
 import { sceneForEffect } from '../model/Atmosphere';
 import { AtmosphereViewModel } from '../viewmodel/AtmosphereViewModel';
@@ -297,6 +299,7 @@ struct Ripples {
 @ComponentV2
 export struct LakeScene {
   @Require @Param scene: string;
+  @Param sky: Landscape | undefined = undefined;
   @Param accent: string = '';
   @Param warmth: number = 0;
   @Param density: number = 0.65;
@@ -310,7 +313,15 @@ export struct LakeScene {
       ForEach([this.scene], (name: string) => {
         Stack({ alignContent: Alignment.Top }) {
           Image(artwork(name)).width('100%').height('100%').objectFit(ImageFit.Cover)
+          if (this.sky && ['dawn', 'dusk', 'twilight'].includes(this.sky.phase)) {
+            Row().width('100%').height('100%').linearGradient({ angle: 180,
+              colors: this.sky.phase === 'twilight' ? [['#70373178', 0], ['#67FF9A8B', 0.43], ['#00224165', 1]] :
+                this.sky.phase === 'dawn' ? [['#67998BD1', 0], ['#94FFCAA1', 0.39], ['#0EFFE3E1', 0.85]] :
+                [['#40E57C78', 0], ['#5CFB9956', 0.43], ['#14484578', 1]] })
+          }
           if (this.animate && !this.reduced) {
+            CloudDrift({ scene: name, clouds: this.sky?.clouds ?? 0.33, speed: this.sky?.drift ?? 1,
+              reverse: this.sky?.reverse ?? false, tempo: this.tempo })
             ForEach([this.tempo], (rate: number) => {
               WeatherMotion({ scene: name, tempo: rate, density: this.density })
             }, (rate: number) => rate.toString() + '-' + this.density.toString())
@@ -340,15 +351,16 @@ export struct LakeScene {
 @ComponentV2
 export struct AtmosphereLayer {
   @Require @Param vm: AtmosphereViewModel;
-  @Param live: string = 'overcast';
+  @Param live: Landscape = new Landscape();
   @Param always: boolean = false;
   @Param active: boolean = true;
 
   build() {
     if (this.always || this.vm.current) {
-      LakeScene({ scene: sceneForEffect(this.vm.current?.type ?? '', this.live), tempo: this.vm.tempo,
-        accent: this.vm.current?.accent ?? '', warmth: this.vm.current?.warmth ?? 0, density: this.vm.current?.density ?? 0.65,
-        intensity: this.vm.current?.intensity ?? 0.9, animate: this.active, reduced: this.vm.reduced })
+      LakeScene({ scene: sceneForEffect(this.vm.current?.type ?? '', this.live.scene), tempo: this.vm.tempo,
+        sky: !this.vm.current || this.vm.current.type === 'live' ? this.live : undefined,
+        accent: this.vm.current?.accent ?? '', warmth: this.vm.current?.warmth ?? this.live.warmth, density: this.vm.current?.density ?? this.live.density,
+        intensity: this.vm.current?.intensity ?? 1, animate: this.active, reduced: this.vm.reduced })
     }
   }
 }

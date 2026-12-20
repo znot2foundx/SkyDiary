@@ -26,7 +26,43 @@ export const CITIES: City[] = [
   new City('昆明', 25.04, 102.71), new City('南昌', 28.68, 115.86),
   new City('苏州', 31.30, 120.59), new City('青岛', 36.07, 120.38),
   new City('济南', 36.65, 117.12), new City('宁波', 29.87, 121.55),
-  new City('大连', 38.91, 121.61), new City('沈阳', 41.81, 123.43)
+  new City('大连', 38.91, 121.61), new City('沈阳', 41.81, 123.43),
+  new City('长春', 43.82, 125.32), new City('齐齐哈尔', 47.35, 123.92),
+  new City('牡丹江', 44.55, 129.63), new City('漠河', 52.97, 122.54),
+  new City('大庆', 46.59, 125.1), new City('吉林', 43.84, 126.55),
+  new City('延吉', 42.89, 129.51), new City('长白山', 42.41, 128.11),
+  new City('鞍山', 41.11, 122.99), new City('丹东', 40.13, 124.39),
+  new City('呼和浩特', 40.84, 111.75), new City('海拉尔', 49.21, 119.74),
+  new City('包头', 40.66, 109.84), new City('乌鲁木齐', 43.83, 87.62),
+  new City('阿勒泰', 47.85, 88.14), new City('喀什', 39.47, 75.99),
+  new City('伊宁', 43.91, 81.32), new City('拉萨', 29.65, 91.12),
+  new City('林芝', 29.65, 94.36), new City('西宁', 36.62, 101.78),
+  new City('兰州', 36.06, 103.83), new City('敦煌', 40.14, 94.66),
+  new City('银川', 38.49, 106.23), new City('太原', 37.87, 112.55),
+  new City('大同', 40.08, 113.3), new City('石家庄', 38.04, 114.51),
+  new City('张家口', 40.82, 114.89), new City('秦皇岛', 39.94, 119.6),
+  new City('洛阳', 34.62, 112.45), new City('开封', 34.8, 114.31),
+  new City('烟台', 37.46, 121.45), new City('威海', 37.51, 122.12),
+  new City('潍坊', 36.71, 119.16), new City('徐州', 34.2, 117.28),
+  new City('无锡', 31.49, 120.31), new City('扬州', 32.39, 119.41),
+  new City('常州', 31.81, 119.97), new City('南通', 31.98, 120.89),
+  new City('温州', 27.99, 120.7), new City('绍兴', 30, 120.58),
+  new City('嘉兴', 30.75, 120.76), new City('金华', 29.08, 119.65),
+  new City('黄山', 29.71, 118.34), new City('芜湖', 31.35, 118.43),
+  new City('景德镇', 29.27, 117.18), new City('赣州', 25.83, 114.93),
+  new City('宜昌', 30.69, 111.29), new City('襄阳', 32.01, 112.12),
+  new City('张家界', 29.12, 110.48), new City('岳阳', 29.36, 113.13),
+  new City('贵阳', 26.65, 106.63), new City('遵义', 27.72, 106.93),
+  new City('丽江', 26.87, 100.23), new City('大理', 25.61, 100.27),
+  new City('西双版纳', 22.01, 100.8), new City('香格里拉', 27.83, 99.7),
+  new City('绵阳', 31.47, 104.68), new City('康定', 30.05, 101.96),
+  new City('南宁', 22.82, 108.37), new City('桂林', 25.27, 110.29),
+  new City('北海', 21.48, 109.12), new City('珠海', 22.27, 113.58),
+  new City('佛山', 23.02, 113.12), new City('东莞', 23.02, 113.75),
+  new City('汕头', 23.35, 116.68), new City('海口', 20.04, 110.34),
+  new City('三亚', 18.25, 109.51), new City('香港', 22.32, 114.17),
+  new City('澳门', 22.2, 113.55), new City('台北', 25.03, 121.57),
+  new City('高雄', 22.63, 120.3), new City('平潭', 25.5, 119.79)
 ];
 
 export class Weather {
@@ -39,6 +75,22 @@ export class Weather {
   time: string = '';
   scene: string = 'sun';
   forecast: ForecastDay[] = [];
+  hourly: HourForecast[] = [];
+  sunrise: string = '';
+  sunset: string = '';
+  feels?: number;
+  cover?: number;
+  wind?: number;
+  bearing?: number;
+  snow?: number;
+  precipitation?: number;
+}
+
+export class HourForecast {
+  time: string = '';
+  temperature: number = 0;
+  description: string = '';
+  chance: number = -1;
 }
 
 export class ForecastDay {
@@ -55,9 +107,24 @@ interface CurrentConditions {
   relative_humidity_2m: number;
   weather_code: number;
   is_day: number;
+  apparent_temperature?: number;
+  cloud_cover?: number;
+  wind_speed_10m?: number;
+  wind_direction_10m?: number;
+  precipitation?: number;
+  snowfall?: number;
+}
+
+interface HourPayload {
+  time?: string[];
+  weather_code?: number[];
+  temperature_2m?: number[];
+  precipitation_probability?: number[];
 }
 
 interface DayForecast {
+  sunrise?: string[];
+  sunset?: string[];
   time?: string[];
   weather_code?: number[];
   precipitation_probability_max?: number[];
@@ -109,6 +176,7 @@ function readForecast(daily: DayForecast): ForecastDay[] {
 interface WeatherPayload {
   current: CurrentConditions;
   daily: DayForecast;
+  hourly?: HourPayload;
 }
 
 // WMO 天气现象编码。无法识别时不伪造晴天。
@@ -123,11 +191,48 @@ export function describeWeather(code: number): string {
   if (code === 63) return '中雨';
   if (code === 65) return '大雨';
   if (code === 66 || code === 67) return '冻雨';
-  if (code >= 71 && code <= 77) return '雪';
+  if (code === 71) return '小雪';
+  if (code === 73) return '中雪';
+  if (code === 75) return '大雪';
+  if (code === 77) return '雪粒';
   if (code >= 80 && code <= 82) return '阵雨';
   if (code === 85 || code === 86) return '阵雪';
   if (code === 95 || code === 96 || code === 99) return '雷雨';
   return '天气未知';
+}
+
+function finiteReading(value: number | undefined, low: number, high: number): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= low && value <= high ? value : undefined;
+}
+
+function solarTime(rows?: string[]): string {
+  if (!Array.isArray(rows) || typeof rows[0] !== 'string' || !/T(?:[01]\d|2[0-3]):[0-5]\d$/.test(rows[0])) return '';
+  return rows[0].slice(-5);
+}
+
+function readHours(input: HourPayload | undefined, now: string): HourForecast[] {
+  const rows: HourForecast[] = [];
+  if (!input || !Array.isArray(input.time) || !Array.isArray(input.weather_code) ||
+    !Array.isArray(input.temperature_2m)) return rows;
+  for (let i = 0; i < input.time.length && rows.length < 6; i++) {
+    const time = input.time[i];
+    const temp = input.temperature_2m[i];
+    const code = input.weather_code[i];
+    if (typeof time !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(time) || time <= now ||
+      !Number.isFinite(temp) || !Number.isInteger(code)) continue;
+    const row = new HourForecast();
+    row.time = time;
+    row.temperature = Math.round(temp);
+    row.description = describeWeather(code);
+    row.chance = finiteReading(input.precipitation_probability?.[i], 0, 100) ?? -1;
+    rows.push(row);
+  }
+  return rows;
+}
+
+export function windLabel(speed: number, bearing?: number): string {
+  const point = bearing === undefined ? '' : ['北', '东北', '东', '东南', '南', '西南', '西', '西北'][Math.round(bearing / 45) % 8];
+  return speed < 1 ? '静风' : point + '风 ' + Math.round(speed) + ' km/h';
 }
 
 export function parseWeather(payload: string, city: string): Weather {
@@ -147,6 +252,18 @@ export function parseWeather(payload: string, city: string): Weather {
   const report = new Weather();
   report.city = city;
   report.description = describeWeather(now.weather_code);
+  report.feels = finiteReading(now.apparent_temperature, -100, 90);
+  report.cover = finiteReading(now.cloud_cover, 0, 100);
+  report.wind = finiteReading(now.wind_speed_10m, 0, 500);
+  report.bearing = finiteReading(now.wind_direction_10m, 0, 360);
+  report.snow = finiteReading(now.snowfall, 0, 500);
+  report.precipitation = finiteReading(now.precipitation, 0, 500);
+  if ((report.snow ?? 0) > 0 && !report.description.includes('雪') && report.description !== '雷雨') {
+    report.description = report.description.includes('雨') ? '雨夹雪' : '雪';
+  }
+  report.sunrise = solarTime(daily.sunrise);
+  report.sunset = solarTime(daily.sunset);
+  report.hourly = readHours(response.hourly, now.time.slice(0, 16));
   report.temperature = Math.round(now.temperature_2m);
   report.low = Math.round(daily.temperature_2m_min[0]);
   report.high = Math.round(daily.temperature_2m_max[0]);

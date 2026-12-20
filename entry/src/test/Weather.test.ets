@@ -2,6 +2,7 @@ import { describe, it, expect } from '@ohos/hypium';
 import { CITIES, City, describeWeather, parseWeather } from '../main/ets/model/Weather';
 import { WeatherSource } from '../main/ets/service/WeatherService';
 import { WeatherViewModel } from '../main/ets/viewmodel/WeatherViewModel';
+import { liveLandscape, chinaMinute } from '../main/ets/model/Landscape';
 
 class WeakNetwork implements WeatherSource {
   responses: ((value: string) => void)[] = [];
@@ -26,6 +27,44 @@ function fixture(day: number, code: number): string {
 
 export default function weatherTest() {
   describe('Weather', () => {
+    it('solarClockDoesNotTurnFreezingClearSkiesIntoSnow', 0, () => {
+      const data = fixture(1, 0).replace('16.7', '-12').replace('"daily":{',
+        '"daily":{"sunrise":["2026-12-18T07:35"],"sunset":["2026-12-18T16:30"],');
+      const report = parseWeather(data, '漠河');
+      expect(liveLandscape(report, 450).scene).assertEqual('night');
+      expect(liveLandscape(report, 460).phase).assertEqual('dawn');
+      expect(liveLandscape(report, 720).scene).assertEqual('sun');
+      expect(liveLandscape(report, 720).warmth < 0).assertTrue();
+      expect(liveLandscape(report, 950).scene).assertEqual('sunset');
+      expect(liveLandscape(report, 995).phase).assertEqual('twilight');
+      expect(liveLandscape(report, 1150).scene).assertEqual('night');
+      expect(chinaMinute(0)).assertEqual(480);
+      expect(CITIES.length).assertEqual(104);
+      expect(new Set<string>(CITIES.map((c: City) => c.name)).size).assertEqual(CITIES.length);
+    });
+    it('observedSnowWinsOverCloudsAndWindChangesCloudMotion', 0, () => {
+      const raw = fixture(0, 3).replace('"is_day":0', '"is_day":0,"snowfall":0.2,"cloud_cover":85,' +
+        '"apparent_temperature":-7,"wind_speed_10m":24,"wind_direction_10m":60');
+      const report = parseWeather(raw, '阿勒泰');
+      const sky = liveLandscape(report, 1320);
+      expect(sky.scene).assertEqual('nightSnow');
+      expect(liveLandscape(report, 730).scene).assertEqual('snow');
+      expect(sky.reverse).assertTrue();
+      expect(sky.drift > 1).assertTrue();
+      expect(sky.clouds).assertEqual(0.85);
+      expect(report.feels).assertEqual(-7);
+      expect(parseWeather(raw.replace('0.2', 'null'), '阿勒泰').scene).assertEqual('nightCloud');
+    });
+    it('hourlyForecastSkipsEarlierAndInvalidRows', 0, () => {
+      const data = fixture(1, 2).replace('"daily":{', '"hourly":{"time":["2026-12-18T18:00",' +
+        '"2026-12-18T19:00","2026-12-18T20:00"],"temperature_2m":[11,10,null],"weather_code":[1,75,3],' +
+        '"precipitation_probability":[0,87,0]},"daily":{');
+      const report = parseWeather(data, '福州');
+      expect(report.hourly.length).assertEqual(1);
+      expect(report.hourly[0].chance).assertEqual(87);
+      expect(report.hourly[0].description).assertEqual('大雪');
+      expect(report.scene).assertEqual('cloud');
+    });
     it('currentAndDaily', 0, () => {
       const result = parseWeather(fixture(0, 3), '福州');
       expect(result.temperature).assertEqual(17);

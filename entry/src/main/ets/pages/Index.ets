@@ -60,7 +60,7 @@ struct Index {
   @Computed
   get skyEdge(): string {
     if (!this.rootVisible || this.tab !== 0 || this.vm.loading || this.vm.failed) return this.personal.paper;
-    switch (this.weather.report?.scene) {
+    switch (this.weather.sky.scene) {
       case 'night': return '#374F6B';
       case 'nightCloud': return '#36496A';
       case 'nightRain': return '#354961';
@@ -69,6 +69,7 @@ struct Index {
       case 'nightFog': return '#3A4E67';
       case 'storm': return '#404E73';
       case 'rain': return '#91ACBD';
+      case 'sunset': return '#EFB68A';
       case 'sun': return '#9EBED5';
       case 'snow': return '#A4BFD0';
       case 'fog': return '#A4B9BC';
@@ -124,7 +125,7 @@ struct Index {
     this.main = undefined;
   }
 
-  @Monitor('tab', 'rootVisible', 'weather.report', 'vm.loading', 'vm.failed')
+  @Monitor('tab', 'rootVisible', 'weather.report', 'weather.minute', 'vm.loading', 'vm.failed')
   private async updateStatus(): Promise<void> {
     const context = this.getUIContext().getHostContext();
     if (!context) return;
@@ -136,7 +137,7 @@ struct Index {
         mainWindow.on('avoidAreaChange', this.observeInsets);
       }
       const dark = this.rootVisible && this.tab === 0 && !this.vm.loading && !this.vm.failed &&
-        darkScene(this.weather.report?.scene ?? 'overcast');
+        darkScene(this.weather.sky.scene);
       await mainWindow.setWindowSystemBarProperties({ statusBarContentColor: dark ? '#FFFFFF' : '#203A49' });
     } catch {
       hilog.warn(0x0000, 'SkyDiary', '保留系统状态栏颜色');
@@ -166,7 +167,7 @@ struct Index {
   destination(name: string, param: Object) {
     if (name === 'edit') {
       DiaryEditor({ args: param as EditorArgs, vm: this.vm, stack: this.stack, atmosphere: this.chat.atmosphere,
-        paper: this.personal.paper, live: this.weather.report?.scene ?? 'overcast' })
+        paper: this.personal.paper, live: this.weather.sky })
     } else if (name === 'filtered') {
       NavDestination() {
         Column() {
@@ -190,13 +191,13 @@ struct Index {
       ForecastPage({ vm: this.weather, stack: this.stack })
     } else if (name === 'tree') {
       TreeHolePage({ vm: this.chat, today: this.today, stack: this.stack, source: param as WritingSource,
-        live: this.weather.report?.scene ?? 'overcast', active: this.active })
+        live: this.weather.sky, active: this.active })
     } else if (name === 'model') {
       ModelPage({ chat: this.chat, stack: this.stack })
     } else if (name === 'writing') {
       if ((param as WritingArgs).scene === 'excerpt') {
         JournalChatPage({ source: (param as WritingArgs).source, diary: this.vm, chat: this.chat, stack: this.stack,
-          active: this.active, live: this.weather.report?.scene ?? 'overcast', sharing: this.personal.shareWriting })
+          active: this.active, live: this.weather.sky, sharing: this.personal.shareWriting })
       } else {
         WritingPage({ args: param as WritingArgs, diary: this.vm, chat: this.chat, stack: this.stack,
           sharing: this.personal.shareWriting, weather: this.weather.snapshot() })

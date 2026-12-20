@@ -4,6 +4,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { CITIES, City, Weather, parseWeather } from '../model/Weather';
 import { WeatherService, WeatherSource } from '../service/WeatherService';
 import { dayKey } from '../utils/Calendar';
+import { Landscape, chinaMinute, liveLandscape } from '../model/Landscape';
 
 @ObservedV2
 export class WeatherViewModel {
@@ -12,6 +13,12 @@ export class WeatherViewModel {
   @Trace loading: boolean = false;
   @Trace failed: boolean = false;
   @Trace failure: string = '';
+  @Trace minute: number = chinaMinute(Date.now());
+
+  @Computed
+  get sky(): Landscape {
+    return liveLandscape(this.report, this.minute);
+  }
   private source: WeatherSource;
 
   constructor(source: WeatherSource = new WeatherService()) {
@@ -73,8 +80,9 @@ export class WeatherViewModel {
   }
 
   resume(): void {
+    this.minute = chinaMinute(Date.now());
     const age = Date.now() - this.lastRequest;
-    if (!this.loading && this.lastRequest > 0 && (age < 0 || age >= (this.failed ? 60000 : 900000))) {
+    if (!this.loading && this.lastRequest > 0 && (age < 0 || age >= (this.failed ? 60000 : 300000))) {
       this.refresh();
     }
   }
@@ -86,6 +94,7 @@ export class WeatherViewModel {
   }
 
   async refresh(): Promise<void> {
+    this.minute = chinaMinute(Date.now());
     const city = this.city;
     const request = ++this.generation;
     this.lastRequest = Date.now();

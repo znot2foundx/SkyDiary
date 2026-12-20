@@ -103,7 +103,7 @@ export struct MyPage {
               .selectedColor(Theme.accent).accessibilityText('允许 AI 切换氛围')
               .onChange((value: boolean) => this.atmosphere.setAutomatic(value))
           }.width('100%')
-          Text('好消息有彩带，想被安慰时有落花，失落时可以去森林歇一会儿。说“换回实况”或长按标题即可恢复。')
+          Text('画面会陪你到发出下一条消息。可以接着说“再淡一点”，也可以长按标题恢复实况。')
             .fontColor(Theme.soft).fontSize(14).lineHeight(22)
           Divider().color(Theme.line)
           Row() {

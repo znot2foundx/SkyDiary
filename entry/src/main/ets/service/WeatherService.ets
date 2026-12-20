@@ -18,8 +18,10 @@ export class WeatherService implements WeatherSource {
   async fetch(city: City): Promise<string> {
     this.cancel();
     const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + city.lat + '&longitude=' + city.lon +
-      '&current=temperature_2m,relative_humidity_2m,weather_code,is_day' +
-      '&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max' +
+      '&current=temperature_2m,relative_humidity_2m,weather_code,is_day,apparent_temperature,cloud_cover,' +
+      'wind_speed_10m,wind_direction_10m,precipitation,snowfall' +
+      '&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,sunrise,sunset' +
+      '&hourly=temperature_2m,weather_code,precipitation_probability' +
       '&timezone=Asia%2FShanghai&forecast_days=3';
     const client = http.createHttp();
     this.active = client;

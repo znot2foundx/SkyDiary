@@ -1,3 +1,4 @@
+import { Landscape } from '../model/Landscape';
 import { ConversationDirectory } from '../components/ConversationDirectory';
 import { clockText, dayKey } from '../utils/Calendar';
 import { TopBar } from '../components/Common';
@@ -20,7 +21,7 @@ export struct JournalChatPage {
   @Require @Param stack: NavPathStack;
   @Require @Param sharing: boolean;
   @Require @Param active: boolean;
-  @Require @Param live: string;
+  @Require @Param live: Landscape;
   @Local vm: JournalChatViewModel = new JournalChatViewModel();
   @Local preview: string = '';
   @Local body: string = '';
@@ -41,9 +42,9 @@ export struct JournalChatPage {
 
   @Computed
   get writer(): Resource {
-    const scene = sceneForEffect(this.chat.atmosphere.current?.type ?? '', this.live);
+    const scene = sceneForEffect(this.chat.atmosphere.current?.type ?? '', this.live.scene);
     if (/rain|storm/i.test(scene)) return $r('app.media.writer_rain');
-    if (/snow/i.test(scene)) return $r('app.media.writer_snow');
+    if (/snow/i.test(scene) || (!this.chat.atmosphere.current && this.live.warmth < -0.42)) return $r('app.media.writer_snow');
     if (/night|fog|forest|overcast|sunset/i.test(scene)) return $r('app.media.writer_coat');
     return $r('app.media.writer_sun');
   }
