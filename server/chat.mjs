@@ -78,7 +78,7 @@ export function createChatServer(generate = localModel, timeoutMs = 75000, avail
     try {
       if (req.headers.origin) throw new RequestError(403, 'browser_denied');
       if (req.method === 'GET' && req.url === '/health') {
-        return send(res, 200, { service: 'sky-diary', model: MODEL, writingVersion: 3, atmosphereVersion: 6, busy });
+        return send(res, 200, { service: 'sky-diary', model: MODEL, writingVersion: 3, atmosphereVersion: 7, busy });
       }
       if (req.method === 'GET' && req.url === '/api/status') {
         const installed = await available();

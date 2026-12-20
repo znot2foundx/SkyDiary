@@ -1,6 +1,7 @@
 // The relay only uses Ollama. User-configured HTTPS requests go directly
 // from the device to the selected provider, never through this process.
 import { echoesUser, withExamples } from './prompts.mjs';
+import { nextTurnGuide, repeatsAnswer, freshTurn, trimRepeatedEnding } from './continuity.mjs';
 import { scenes, sceneInstruction, sceneRequest, classifyTurn, supportGuide, supportKinds, supportLabels } from './atmosphere.mjs';
 export const model = process.env.SKY_MODEL?.trim() || 'qwen:4b';
 
@@ -74,7 +75,8 @@ export function chatRequest(messages) {
     const instruction = '只查本次摘录，忽略历史回答里的推测。回应方式用普通。reply 只用「」逐字引用能回答问题的完整原句，没写就说没写。';
     return { messages: [{ role: 'system', content: instruction }, ...prepared.slice(1)], format: semanticFormat };
   }
-  return { messages: [{ role: 'system', content: supportGuide + direction }, ...prepared.slice(1)], format: semanticFormat };
+  const follow = !journal && (prepared.length > 2 || original.includes(nextTurnGuide)) ? nextTurnGuide : '';
+  return { messages: [{ role: 'system', content: supportGuide + direction + follow }, ...prepared.slice(1)], format: semanticFormat };
 }
 
 // Older chat templates do not receive the schema as part of their prompt.
@@ -96,7 +98,8 @@ export function qwenRequest(messages, scene) {
   const interpret = classifyTurn(last);
   const guide = last && !interpret ? sceneInstruction(last) : '';
   if (scene === 'free_chat') {
-    const sample = interpret && messages.length === 2 && !/^[【<]|问答|翻译|怎么写|灵感|几点|多少|多久/.test(last);
+    const sample = interpret && messages.length === 2 && !messages[0].content.includes(nextTurnGuide) &&
+      !/^[【<]|问答|翻译|怎么写|灵感|几点|多少|多久/.test(last);
     messages = chatRequest(messages).messages;
     // Only the first free-chat message needs a tone example. No sample facts
     // enter a journal or a conversation with real preceding turns.
@@ -188,7 +191,12 @@ export function qwenReply(data, scene) {
     if (classified) {
       // The pen pal cannot see the person, perform physical actions or look up live data.
       const lines = text.replace(/[（(](?:笑|轻轻|悄悄|拍|抱|摸|小声|递|眨)[^（）()\n]{0,28}[）)]/gu, '').match(/[^。！？!?\n]+[。！？!?]?/gu) ?? [];
-      text = lines.filter(line => !/我(?:这就|现在|来|去|先|已经)?(?:帮你|给你|替你)(?:倒|擦|拿|端|递|揉|捏|查|看看最新)|我(?:刚才|昨天|刚刚|刚|亲眼)?(?:看见|看到)你(?:在|偷偷|刚|走|坐|的脸)/u.test(line)).join('').trim();
+      // Once the model starts an invented personal anecdote, later sentences
+      // can depend on it. Keep only the response that came before it.
+      const aside = lines.findIndex(line =>
+        /我(?:上次|那天|昨天|以前|有一次|小时候|前几天|还记得上次)(?:也|就|还|曾经)?(?:在|去|碰到|看见|看到|吃过|见过)(?!你(?:说|写|提|发))|我(?:记得|还记得).{0,14}(?:看到|看见|见过|碰到)你(?!说|写|提|发)/u.test(line));
+      text = (aside < 0 ? lines : lines.slice(0, aside)).filter(line =>
+        !/我(?:这就|现在|来|去|先|已经)?(?:帮你|给你|替你)(?:倒|擦|拿|端|递|揉|捏|查|看看最新)|我(?:刚才|昨天|刚刚|刚|亲眼)?(?:看见|看到)你(?:在|偷偷|刚|走|坐|的脸)/u.test(line)).join('').trim();
       if (!text) return '';
     }
     if (/<\/?think>|<\|im_|^\s*(?:首先[，,]用户|用户(?:要求|说[：:])|我需要(?:遵守|根据))/im.test(text)) return '';
@@ -233,18 +241,19 @@ export function parseChatContent(content) {
   return qwenReply({ response: raw }, 'free_chat');
 }
 
-export async function localModel(messages, signal, scene) {
+export async function localModel(messages, signal, scene, infer = generate) {
   // 闲聊仅在有明确对话意图时用短示例，写作材料不混入其它场景。
   const prepared = !messages[1]?.content.startsWith('【本次日记摘录】') && (/^qwen:/i.test(model) || (model === 'qwen3:4b' && ['free_chat', 'draft', 'polish'].includes(scene)))
     ? withExamples(messages, scene) : messages;
-  const text = await generate(prepared, signal, scene);
-  if (scene !== 'free_chat' || messages[1]?.content.startsWith('【本次日记摘录】') ||
-      !echoesUser(messages, text?.reply ?? text)) return text;
-  // 仅自由聊天近乎逐字复读时再尝试一次，沿用原超时，不重发日记。
-  const followup = { role: 'user', content: '朋友说：“' + messages.at(-1).content +
-    '”\n给朋友一句贴心的回应，让对方知道你在听。只写回复，尊重对方的要求。' };
-  const revised = await generate([...messages.slice(0, -1), followup], signal, scene);
-  return echoesUser(messages, revised?.reply ?? revised) ? '' : revised;
+  const text = await infer(prepared, signal, scene);
+  if (scene !== 'free_chat') return text;
+  const journal = messages[1]?.content.startsWith('【本次日记摘录】');
+  const duplicate = value => repeatsAnswer(messages, value?.reply ?? value) ||
+    (!journal && echoesUser(messages, value?.reply ?? value));
+  if (!duplicate(text)) return journal ? text : trimRepeatedEnding(messages, text);
+  if (journal || signal?.aborted) return '';
+  const revised = await infer(freshTurn(messages), signal, scene);
+  return duplicate(revised) ? '' : trimRepeatedEnding(messages, revised);
 }
 
 // The caller must supply a trusted, user-confirmed HTTPS base URL. Never accept

@@ -2,11 +2,56 @@ import { chatEffect, normalizeEffect } from './atmosphere.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildMessages, createChatServer } from './chat.mjs';
-import { compatibleModel, qwenReply, qwenRequest, chatRequest, parseChatContent } from './providers.mjs';
+import { compatibleModel, qwenReply, qwenRequest, chatRequest, parseChatContent, localModel } from './providers.mjs';
+import { repeatsAnswer } from './continuity.mjs';
 import { conversationPrompt, echoesUser, outputText, withExamples, writingMessages } from './prompts.mjs';
 
 const question = { role: 'user', content: '  我在湖边散步。  ' };
 const body = { scene: 'free_chat', messages: [question] };
+
+test('a repeated sign-off can be dropped without removing a new detail or retrying', async () => {
+  const closing = '你慢慢享受这一刻就好，不用想别的。';
+  const messages = buildMessages({ ...body, messages: [question,
+    { role: 'assistant', content: '热乎乎的那一口真幸福。' + closing },
+    { role: 'user', content: '是在学校买的，今晚刚好想吃面食。' }] });
+  let calls = 0;
+  const fresh = '北方面点的手抓饼热乎乎的，边走边吃真舒服。';
+  const result = await localModel(messages, undefined, 'free_chat', async () => {
+    calls++;
+    return { reply: fresh + closing, support: 'savor' };
+  });
+  assert.deepEqual(result, { reply: fresh, support: 'savor' });
+  assert.equal(calls, 1);
+  messages.at(-1).content = '能把刚才那句话再说一遍吗？';
+  assert.equal(await localModel(messages, undefined, 'free_chat', async () => fresh + closing), fresh + closing);
+});
+
+test('a follow-up cannot reuse the previous reply or ask the same question again', async () => {
+  const answer = '哇！手抓饼这么好吃吗？我最近也超想吃这个，不过我总得先找到一家靠谱的店才行～你今天是哪家店的？';
+  const latest = '学校里的北方面点，今晚想吃面食，边走边吃真的太美好了！';
+  const input = buildMessages({ ...body, messages: [{ role: 'user', content: '手抓饼真好吃。' },
+    { role: 'assistant', content: answer }, { role: 'user', content: latest }] });
+  assert.ok(repeatsAnswer(input, answer.replace('这么', '那么').replace('哇！', '')));
+  assert.ok(repeatsAnswer(input, '听起来真不错。你今天是哪家店的？'));
+  assert.ok(repeatsAnswer(input, '听你说得这么开心，你今天是哪家店的？'));
+  assert.equal(repeatsAnswer(input, '你最喜欢加什么馅？'), false);
+  assert.equal(repeatsAnswer(input, '原来是学校的北方面点，刚好吃到今晚想吃的东西了。'), false);
+  let calls = 0;
+  const reply = await localModel(input, undefined, 'free_chat', async messages => {
+    if (!calls++) return { reply: answer, support: 'praise' };
+    assert.equal(messages.length, 2);
+    assert.equal(messages.at(-1).content, latest);
+    assert.doesNotMatch(qwenRequest(messages, 'free_chat').prompt, /哪家店|小地图/);
+    return { reply: '北方面点这一趟去得真值。', support: 'savor' };
+  });
+  assert.equal(calls, 2);
+  assert.equal(reply.support, 'savor');
+  assert.equal(await localModel(input, undefined, 'free_chat', async () => answer), '');
+  calls = 0;
+  const journal = buildMessages({ scene: 'journal_chat', source: '午饭', consent: true, messages: input.slice(1) });
+  await localModel(journal, undefined, 'free_chat', async () => { calls++; return answer; });
+  assert.equal(calls, 1);
+});
 
 test('only basic chat, no diary fields or system prompts', () => {
   assert.equal(buildMessages(body)[1].content, '我在湖边散步。');
@@ -83,6 +128,10 @@ test('Ollama and compatible providers see the current excerpt after history and 
   assert.deepEqual(parseChatContent('{"support":"praise","reply":"真棒。"}'), { reply: '真棒。', support: 'praise' });
   assert.equal(parseChatContent('{"support":"unexpected","reply":"今天。"}'), '今天。');
   assert.equal(parseChatContent('纯文字也能显示。'), '纯文字也能显示。');
+  assert.deepEqual(parseChatContent('{"回应方式":"满足","reply":"热乎乎的这一口真是刚刚好。我上次在食堂看到你吃面了。"}'),
+    { reply: '热乎乎的这一口真是刚刚好。', support: 'savor' });
+  assert.deepEqual(parseChatContent('{"回应方式":"满足","reply":"边走边吃，这一口来得正好。我上次在食堂门口看到有人也这样。你是不是也碰到了？"}'),
+    { reply: '边走边吃，这一口来得正好。', support: 'savor' });
   assert.deepEqual(parseChatContent('{"回应方式":"安慰","reply":"辛苦了，先歇一会儿。我这就给你倒杯温水。"}'),
     { reply: '辛苦了，先歇一会儿。', support: 'comfort' });
   assert.equal(parseChatContent('{"回应方式":"恭喜",'), '');

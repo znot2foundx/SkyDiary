@@ -1,4 +1,4 @@
-import { ChatTurn, journalPayload, journalReply, sharingPassage } from '../model/Chat';
+import { ChatTurn, journalPayload, journalReply, sharingPassage, ensureFreshReply } from '../model/Chat';
 import { Atmosphere, feelingScene, quietMessage } from '../model/Atmosphere';
 import { ConversationBook } from '../model/Conversation';
 import { ConversationStore } from '../repository/ConversationStore';
@@ -90,15 +90,15 @@ export class JournalChatViewModel {
       return;
     }
     const token = ++this.generation;
-    const ticket = chat.atmosphere.ticket();
     const text = this.input.trim();
+    const ticket = chat.atmosphere.beginTurn(text);
     this.pending = text;
     this.input = '';
     this.waiting = true;
     this.error = '';
     try {
       const payload = journalPayload(this.turns, text, this.snapshot, true);
-      const result = await this.service.chat(payload, this.recipient);
+      const result = await this.service.chat(payload, this.recipient, chat.atmosphere.automatic);
       if (this.generation !== token) return;
       if (!allowed() || !this.valid(chat)) {
         this.clear();
@@ -108,6 +108,7 @@ export class JournalChatViewModel {
       const turn = new ChatTurn(text, journalReply(text, result.reply, this.snapshot), Date.now());
       // Preserve each distinct authorized passage once. The payload builder only reads question/answer.
       const previous = this.turns.slice().reverse().find((t: ChatTurn) => !!t.excerpt);
+      if (previous?.excerpt === this.snapshot) ensureFreshReply(this.turns, text, turn.answer);
       if (previous?.excerpt !== this.snapshot) turn.excerpt = this.snapshot;
       const thread = this.book.append(turn);
       // The invitation may use the passage's tone once, never a command inside a quoted diary.

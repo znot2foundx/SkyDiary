@@ -1,4 +1,4 @@
-import { FIREFLIES, METEORS, RAINBOW, LANTERNS, PLANES, STARS, BURSTS } from '../model/Atmosphere';
+import { FIREFLIES, METEORS, RAINBOW, LANTERNS, PLANES, STARS, BURSTS, HEARTS, BUBBLES } from '../model/Atmosphere';
 
 // Paint the shapes once. Each depth layer moves separately in the compositor.
 // Coordinates are in vp, relative to the visible sky, shoreline and lake.
@@ -255,11 +255,51 @@ struct LightPlane {
     }
   }
 
+  private floaters(w: number, h: number): void {
+    const c = this.ctx;
+    const heart = this.kind === HEARTS;
+    for (let i = 0; i < Math.ceil(this.density * 6); i++) {
+      const id = i * 3 + this.depth;
+      const x = w * (0.055 + 0.89 * ((id * 37 + 17) % 97) / 97);
+      const y = h * (0.38 + 0.57 * ((id * 53 + 35) % 93) / 93);
+      const r = (heart ? 6 : 9) + (id * 11 % 9) + 2 * this.depth;
+      c.save();
+      c.translate(x, y);
+      c.rotate(heart ? (id % 5 - 2) * 0.15 : 0);
+      c.lineWidth = 1.3;
+      c.strokeStyle = '#D6FFF8DF';
+      const wash = c.createLinearGradient(0, -r, 0, r);
+      wash.addColorStop(0, heart ? '#FFFFD5B2' : '#77F6FFFF');
+      wash.addColorStop(0.5, heart ? '#FAFF8D83' : '#16FFF1FC');
+      wash.addColorStop(1, heart ? '#CBE35673' : '#93A6F4ED');
+      c.fillStyle = wash;
+      c.beginPath();
+      if (heart) {
+        c.moveTo(0, r * 0.9);
+        c.bezierCurveTo(-2 * r, -0.4 * r, -0.63 * r, -1.46 * r, 0, -0.59 * r);
+        c.bezierCurveTo(0.69 * r, -1.54 * r, 1.85 * r, -0.38 * r, 0, r * 0.9);
+      } else {
+        c.arc(0, 0, r, 0, Math.PI * 2);
+      }
+      c.fill();
+      c.stroke();
+      c.strokeStyle = '#F5FFFFFF';
+      c.lineCap = 'round';
+      c.lineWidth = 2.3;
+      c.beginPath();
+      c.arc(heart ? -0.4 * r : 0, heart ? -0.4 * r : 0, r * (heart ? 0.25 : 0.79), 3.55, 4.43);
+      c.stroke();
+      c.restore();
+      if (id % 3 === 1) this.spark(x + r, y - r, 3.5);
+    }
+  }
+
   private paint(): void {
     const w = this.ctx.width;
     const h = this.ctx.height;
     if (!w || !h) return;
     this.ctx.clearRect(0, 0, w, h);
+    if (this.floating) this.floaters(w, h);
     if (this.kind === PLANES) this.plane(w, h);
     if (this.kind === STARS) this.medals(w, h);
     if (this.kind === BURSTS) this.fireworks(w, h);
@@ -270,7 +310,13 @@ struct LightPlane {
   }
 
   @Computed
+  get floating(): boolean {
+    return this.kind === HEARTS || this.kind === BUBBLES;
+  }
+
+  @Computed
   get period(): number {
+    if (this.floating) return Math.round((5900 + this.depth * 920) / this.tempo);
     if (this.kind === BURSTS) return Math.round((1800 + 190 * this.depth) / this.tempo);
     if (this.kind === PLANES) return Math.round((5900 + 400 * this.depth) / this.tempo);
     const span = this.kind === LANTERNS ? 6500 : (this.kind === METEORS ? 3200 : 2100);
@@ -279,7 +325,7 @@ struct LightPlane {
 
   @Computed
   get wraps(): boolean {
-    return this.kind === METEORS || this.kind === LANTERNS || this.kind === PLANES || this.kind === BURSTS;
+    return this.floating || this.kind === METEORS || this.kind === LANTERNS || this.kind === PLANES || this.kind === BURSTS;
   }
 
   @Computed
@@ -295,7 +341,7 @@ struct LightPlane {
           centerY: ['62%', '44%', '81%'][this.depth] })
         .translate({
           x: this.kind === PLANES && this.moving ? 105 : this.moving ? (this.kind === METEORS ? -110 : (this.kind === RAINBOW ? 0 : 12 - 11 * this.depth)) : 0,
-          y: this.kind === PLANES && this.moving ? -76 : this.moving ? (this.kind === METEORS ? 62 : (this.kind === LANTERNS ? -80 :
+          y: this.kind === PLANES && this.moving ? -76 : this.moving ? (this.kind === METEORS ? 62 : (this.floating ? -108 : this.kind === LANTERNS ? -80 :
             (this.kind === RAINBOW ? 0 : -10 - this.depth * 5))) : 0
         })
         .animation({ duration: this.period, delay: this.depth * 350, curve: Curve.EaseInOut,

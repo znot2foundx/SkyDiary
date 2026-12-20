@@ -22,7 +22,7 @@ if ((& $hdc fport ls) -match 'tcp:18763\s+tcp:18763\s+\[Reverse\]') {
 $listener = Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 18763 -State Listen -ErrorAction SilentlyContinue
 if (!$listener) { Write-Output 'Relay already stopped.'; return }
 $processInfo = Get-CimInstance Win32_Process -Filter "ProcessId=$($listener.OwningProcess)"
-if ($processInfo.Name -ne 'node.exe' -or $processInfo.CommandLine -notmatch '\sserver/chat\.mjs$') {
+if ($processInfo.Name -ne 'node.exe' -or $processInfo.CommandLine -notmatch '\sserver/chat\.mjs\s*$') {
   throw 'Unknown process on port 18763. Leaving it running.'
 }
 $relay = Invoke-RestMethod 'http://127.0.0.1:18763/health' -TimeoutSec 3

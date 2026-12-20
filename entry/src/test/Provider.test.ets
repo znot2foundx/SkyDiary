@@ -13,6 +13,27 @@ function completion(text: string): string {
 
 export default function providerTest() {
   describe('Provider', () => {
+    it('newNeedsDistinguishEverydayPleasureFromPraiseAndFacts', 0, () => {
+      const food = completion('{"reply":"热乎乎的这一口真满足。","support":"表扬"}');
+      const result = completionResult(food, false, '学校里的北方面点，边走边吃的感觉真的太美好了！');
+      expect(result.uiEffect?.accent).assertEqual('hearts');
+      expect(result.support).assertEqual('savor');
+      const mislabeled = completion('{"support":"平复","reply":"热乎乎的一口，来得刚好。"}');
+      expect(completionResult(mislabeled, false, '学校里的北方面点，今晚想吃面食，边走边吃真的太美好了！').support).assertEqual('savor');
+      expect(completionResult(mislabeled, false, '面很好吃，不过我仍然紧张得手心出汗。').support).assertEqual('steady');
+      const labels = ['平复', '陪伴', '玩笑', '专注'];
+      const effects = ['coast', 'starry_sky', 'sunshine', 'mist'];
+      for (let i = 0; i < labels.length; i++) {
+        const raw = completion('{"support":"' + labels[i] + '","reply":"我在这儿。"}');
+        expect(completionResult(raw, false, '刚刚那件事啊。').uiEffect?.type).assertEqual(effects[i]);
+        expect(completionResult(raw, false, '先听我说').uiEffect === undefined).assertTrue();
+      }
+      expect(completionResult(food, false, '翻译这句话，太好吃了').uiEffect === undefined).assertTrue();
+      expect(completionResult(food, false, '四乘以七等于多少？').uiEffect === undefined).assertTrue();
+      const rushed = completion('{"support":"鼓励","reply":"我在，先缓一缓。"}');
+      expect(completionResult(rushed, false, '快上台了，我想平静下来。').uiEffect?.accent).assertEqual('bubbles');
+      expect(completionResult(completion('我在。'), false, '今天吃了面').uiEffect === undefined).assertTrue();
+    });
     it('confirmedExcerptIsAdjacentToCurrentQuestionAfterHistory', 0, () => {
       const previous = new ChatTurn('上一句', '上一次回答', 1);
       const raw = journalPayload([previous], '我想和你分享这一段', '保温袋在【花盆】旁。', true);

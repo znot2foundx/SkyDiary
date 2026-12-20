@@ -1,5 +1,5 @@
 import { Atmosphere, EffectSuggestion, validateEffect, explicitScene, adjustment, pacing, detailChange } from './Atmosphere';
-import { supportType, supportEffect, replySupport, stayStill } from './Support';
+import { supportType, supportEffect, replySupport, stayStill, conversationalNeed, factual } from './Support';
 
 export const MAX_INPUT: number = 600;
 
@@ -119,11 +119,12 @@ export function semanticReply(result: ChatResult, latest: string, source: string
     /^(?:好|好的|好呀|好啊|好哇|好吧|可以|可以呀|行|行呀|嗯嗯|愿意|想看|想呀)[！!。~～]*$/.test(latest) ||
     /(?:换|改|调|恢复|关闭|关掉|切换).{0,6}(?:背景|画面|特效|氛围|页面|实况)/.test(latest)) return undefined;
   const selected = supportType(result.support);
-  const kind = selected && selected !== 'none' ? selected : replySupport(result.reply);
+  if (factual(latest)) return { reply: result.reply, support: 'none', ambient: true };
+  const passage = sharingPassage(latest) ? source : '';
+  const kind = conversationalNeed(passage || latest, selected) ?? replySupport(result.reply);
   if (kind === 'comfort' && /这下可好|活该|笑死我了/.test(result.reply)) {
     result.reply = '在我这里，你不用勉强自己笑，也不用急着把事情都讲清楚。你想说的时候我就听着，想先歇一会儿也好。';
   }
-  const passage = sharingPassage(latest) ? source : '';
   if (source && journalFactQuestion(latest)) return { reply: result.reply, support: 'none', ambient: true };
   if (stayStill(latest) || (passage && stayStill(passage))) return { reply: result.reply, support: 'none', ambient: true };
   if (!kind) return undefined;
@@ -166,6 +167,18 @@ function recentMessages(turns: ChatTurn[], raw: string, pairs: number, limit: nu
 export function chatPayload(turns: ChatTurn[], raw: string): string {
   const request: ChatRequest = { scene: 'free_chat', messages: recentMessages(turns, raw, 6, 2500) };
   return JSON.stringify(request);
+}
+
+// The relay can try again locally. Never silently resubmit an excerpt or
+// spend a second request on an external service.
+export function ensureFreshReply(turns: ChatTurn[], question: string, answer: string): void {
+  if (/再说一遍|再发一遍|重复一遍|原话|复述|逐字|翻译/.test(question) || journalFactQuestion(question) ||
+    adjustment(question) || pacing(question) || detailChange(question) || explicitScene(question)) return;
+  const plain = answer.replace(/[\s，。！？、；：~～,.!?]/g, '');
+  if (plain.length < 12) return;
+  const repeated = turns.slice(-4).some((row: ChatTurn) =>
+    row.question !== question && row.answer.replace(/[\s，。！？、；：~～,.!?]/g, '') === plain);
+  if (repeated) throw new Error('晴空重复了之前的回答，这条消息已保留，可以重试。');
 }
 
 // A snapshot approved for this conversation is independent of the live editor.

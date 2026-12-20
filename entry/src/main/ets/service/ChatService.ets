@@ -1,5 +1,6 @@
 import { http } from '@kit.NetworkKit';
 import { ProviderConfig } from '../model/Provider';
+import { editReply } from '../model/Atmosphere';
 import { CompatibleService } from './CompatibleService';
 import { ChatRequest, ChatResult, chatFailure, describeModel, readChatResponse, semanticReply } from '../model/Chat';
 
@@ -39,11 +40,14 @@ export class ChatService {
     return (await this.request(body, 'writing')).reply;
   }
 
-  async chat(body: string, config?: ProviderConfig): Promise<ChatResult> {
+  async chat(body: string, config?: ProviderConfig, visual: boolean = true): Promise<ChatResult> {
+    const input = JSON.parse(body) as ChatRequest;
+    const latest = input.messages[input.messages.length - 1].content;
+    const local = editReply(latest);
+    if (local) return { reply: visual ? local : '画面切换已关闭，可以在“我的”里重新开启。' };
     if (config) return this.compatible.run(config, body, false);
     const result = await this.request(body, 'chat');
-    const input = JSON.parse(body) as ChatRequest;
-    const resolved = semanticReply(result, input.messages[input.messages.length - 1].content, input.source);
+    const resolved = semanticReply(result, latest, input.source);
     if (resolved) return resolved;
     return { reply: result.reply, uiEffect: result.uiEffect, ambient: result.ambient };
   }

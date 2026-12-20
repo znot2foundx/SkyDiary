@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { ProviderConfig } from '../model/Provider';
 import { Atmosphere, adjustment, pacing } from '../model/Atmosphere';
-import { ChatTurn, chatPayload, MAX_INPUT, listeningReply } from '../model/Chat';
+import { ChatTurn, chatPayload, MAX_INPUT, listeningReply, ensureFreshReply } from '../model/Chat';
 import { Conversation, ConversationBook } from '../model/Conversation';
 import { dayKey } from '../utils/Calendar';
 import { ChatRepository } from '../repository/ChatRepository';
@@ -147,10 +147,11 @@ export class ChatViewModel {
     this.failure = '';
     try {
       const text = this.pending;
-      const ticket = this.atmosphere.ticket();
-      const result = await this.service.chat(chatPayload(this.turns, text), this.config);
+      const ticket = this.atmosphere.beginTurn(text);
+      const result = await this.service.chat(chatPayload(this.turns, text), this.config, this.atmosphere.automatic);
       if (token !== this.generation) return;
       const turn = new ChatTurn(text, listeningReply(text, result.reply), Date.now());
+      ensureFreshReply(this.turns, text, turn.answer);
       const thread = this.book.append(turn);
       const delta = adjustment(text);
       const continuingPaper = !!this.paperEffect && (delta !== 0 || !!pacing(text));

@@ -17,7 +17,9 @@ export const ACCENTS: string[] = [FIREFLIES, RAINBOW, LANTERNS, METEORS];
 export const PLANES: string = 'paper_planes';
 export const STARS: string = 'gold_stars';
 export const BURSTS: string = 'fireworks';
-const LIGHTS: string[] = ACCENTS.concat([PLANES, STARS, BURSTS]);
+export const HEARTS: string = 'hearts';
+export const BUBBLES: string = 'bubbles';
+const LIGHTS: string[] = ACCENTS.concat([PLANES, STARS, BURSTS, HEARTS, BUBBLES]);
 export const RESET: string = 'reset';
 export const PREVIEW_SECONDS: number = 15;
 
@@ -91,7 +93,7 @@ export function sceneForEffect(type: string, live: string): string {
 }
 
 export function pacing(text: string): string {
-  const phrase = text.trim().replace(/^(?:晴空[，, ]*)?(?:请|帮我|可以)?(?:让|把)?(?:动画|画面|背景|纸飞机|金星星|小金星|烟花|萤火虫|流星|天灯|灯笼|彩带|花瓣|树叶|雨丝|雪花|海浪|它)?(?:飘得|落得|动得|调得|变得|再)?/, '')
+  const phrase = text.trim().replace(/^(?:晴空[，, ]*)?(?:请|帮我|可以)?(?:让|把)?(?:动画|画面|背景|纸飞机|金星星|小金星|烟花|爱心|泡泡|气泡|萤火虫|流星|天灯|灯笼|彩带|花瓣|树叶|雨丝|雪花|海浪|它)?(?:飘得|落得|动得|调得|变得|再)?/, '')
     .replace(/(?:吧|呀|吗|呢)?[。！!？?]*$/, '');
   if (/^(?:再|更)?慢(?:一?点儿?|一些)$/.test(phrase)) return 'slower';
   if (/^(?:再|更)?快(?:一?点儿?|一些)$/.test(phrase)) return 'faster';
@@ -109,8 +111,10 @@ export function adjustment(text: string): number {
 
 export function requestedAccent(text: string): string {
   if (quietMessage(text) || /不要|不用|不想|不喜欢|看见|看到|别|明天|想知道|怎么|写|画法|是什么|介绍|电影|昨晚/.test(text)) return '';
-  const match = text.match(/(?:想看|想要|看看|看一|陪我看|给我|来|换成|加|放|点亮|撒|飘|画|背景|画面)[^，。！？,!?]{0,14}?(纸飞机|金星星|小金星|烟花|萤火虫|萤火|流星|天灯|孔明灯|灯笼|彩虹)/);
+  const match = text.match(/(?:想看|想要|看看|看一|陪我看|给我|来|换成|加|放|点亮|撒|飘|画|背景|画面)[^，。！？,!?]{0,14}?(纸飞机|金星星|小金星|烟花|爱心|泡泡|气泡|萤火虫|萤火|流星|天灯|孔明灯|灯笼|彩虹)/);
   if (!match) return '';
+  if (match[1] === '爱心') return HEARTS;
+  if (match[1].includes('泡')) return BUBBLES;
   if (match[1] === '纸飞机') return PLANES;
   if (match[1] === '烟花') return BURSTS;
   if (match[1].includes('金星')) return STARS;
@@ -123,15 +127,35 @@ export function requestedAccent(text: string): string {
 export function detailChange(text: string): string {
   if (quietMessage(text)) return '';
   const accent = requestedAccent(text);
-  if ([PLANES, STARS, BURSTS].includes(accent) && !/森林|海边|海岸|星空|樱花|晚霞|雪景|树林|夕阳|暖阳|薄雾/.test(text)) return 'accent';
+  if ([PLANES, STARS, BURSTS, HEARTS, BUBBLES].includes(accent) && !/森林|海边|海岸|星空|樱花|晚霞|雪景|树林|夕阳|暖阳|薄雾/.test(text)) return 'accent';
   const phrase = text.trim().replace(/^(?:晴空[，, ]*)?(?:请|帮我|可以|能不能)?(?:让|把)?(?:背景|色调|光线|画面|颜色|天色|这里|它)?(?:调得|调|变得|变)?/, '')
     .replace(/(?:吧|呀|吗|呢)?[。！!？?]*$/, '');
   if (/^(?:再|更|稍微)?(?:暖|暖和)(?:一?点儿?|一些)$/.test(phrase)) return 'warmer';
   if (/^(?:再|更|稍微)?(?:冷|凉|冷淡)(?:一?点儿?|一些)$/.test(phrase)) return 'cooler';
-  if (/^(?:纸飞机|金星星|小金星|烟花|萤火虫|萤火|流星|天灯|孔明灯|灯笼|粒子|星光|彩带|花瓣|雪花|树叶)?(?:再|更|稍微)?(?:多|密|密集)(?:一?点儿?|一些)$/.test(phrase)) return 'more';
-  if (/^(?:纸飞机|金星星|小金星|烟花|萤火虫|萤火|流星|天灯|孔明灯|灯笼|粒子|星光|彩带|花瓣|雪花|树叶)?(?:再|更|稍微)?(?:少|稀|稀疏)(?:一?点儿?|一些)$/.test(phrase)) return 'less';
-  if (/^(?:去掉|收起|关掉|移除)(?:这些|那些)?(?:纸飞机|金星星|小金星|烟花|萤火虫|萤火|流星|天灯|孔明灯|灯笼|彩虹|点缀)$/.test(phrase)) return 'remove';
+  if (/^(?:纸飞机|金星星|小金星|烟花|爱心|泡泡|气泡|萤火虫|萤火|流星|天灯|孔明灯|灯笼|粒子|星光|彩带|花瓣|雪花|树叶)?(?:再|更|稍微)?(?:多|密|密集)(?:一?点儿?|一些)$/.test(phrase)) return 'more';
+  if (/^(?:纸飞机|金星星|小金星|烟花|爱心|泡泡|气泡|萤火虫|萤火|流星|天灯|孔明灯|灯笼|粒子|星光|彩带|花瓣|雪花|树叶)?(?:再|更|稍微)?(?:少|稀|稀疏)(?:一?点儿?|一些)$/.test(phrase)) return 'less';
+  if (/^(?:去掉|收起|关掉|移除)(?:这些|那些)?(?:纸飞机|金星星|小金星|烟花|爱心|泡泡|气泡|萤火虫|萤火|流星|天灯|孔明灯|灯笼|彩虹|点缀)$/.test(phrase)) return 'remove';
   return '';
+}
+
+// The device owns the current values, so a standalone edit needs no inference.
+// A sentence that also shares a story must still reach the conversation.
+export function editReply(text: string): string {
+  if (quietMessage(text)) return '';
+  const strength = adjustment(text);
+  if (strength) return strength < 0 ? '好，颜色再浅一点。' : '好，让颜色再浓一点。';
+  const speed = pacing(text);
+  if (speed === 'slower') return /泡泡|气泡/.test(text) ? '嗯，让泡泡慢慢往上飘。' : '嗯，慢一点。';
+  if (speed === 'faster') return '好，稍微快一点。';
+  if (speed === 'longer') return '好，就留在这里。';
+  switch (detailChange(text)) {
+    case 'warmer': return '添一点暖色。';
+    case 'cooler': return '好，把色调调凉一点。';
+    case 'more': return '好，再添一些。';
+    case 'less': return '嗯，留得稀一点。';
+    case 'remove': return '好，点缀收起来了。';
+    default: return '';
+  }
 }
 
 // Preserve the visual choices when tuning the same scene across multiple turns.

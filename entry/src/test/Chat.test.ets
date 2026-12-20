@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { ChatTurn, chatFailure, chatPayload, describeModel, readReply, journalPayload, historyReply, journalReply } from '../main/ets/model/Chat';
+import { ChatTurn, chatFailure, chatPayload, describeModel, readReply, journalPayload, historyReply, journalReply, ensureFreshReply } from '../main/ets/model/Chat';
 import { completionBody } from '../main/ets/model/Provider';
 import { ConversationBook } from '../main/ets/model/Conversation';
 
@@ -15,6 +15,15 @@ interface Payload {
 
 export default function chatTest() {
   describe('Chat', () => {
+    it('aRepeatedAnswerCannotAppendToAnOrdinaryFollowup', 0, () => {
+      const reply = '今天吃的面这么香呀，你今天是在哪家店买的？';
+      const turns = [new ChatTurn('面好香！', reply, 1)];
+      let blocked = false;
+      try { ensureFreshReply(turns, '就是学校北门那家。', reply.replace('？', '。')); } catch { blocked = true; }
+      expect(blocked).assertTrue();
+      ensureFreshReply(turns, '请再说一遍', reply);
+      ensureFreshReply(turns, '就是学校北门那家。', '啊，原来在北门。');
+    });
     it('directoryResumesLatestThreadWithoutLeakingOtherWindows', 0, () => {
       const book = new ConversationBook();
       book.resume('', '2026-12-19');

@@ -1,11 +1,51 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { Atmosphere, LIGHT_RAIN, STARRY_SKY, SUNSHINE, RESET, MIST, SNOWFALL, THUNDERSTORM,
-  adjustment, sceneForEffect, feelingScene, requestedAccent, detailChange } from '../main/ets/model/Atmosphere';
+  adjustment, sceneForEffect, feelingScene, requestedAccent, detailChange, editReply } from '../main/ets/model/Atmosphere';
 import { readChatResponse, ChatTurn } from '../main/ets/model/Chat';
 import { AtmosphereViewModel } from '../main/ets/viewmodel/AtmosphereViewModel';
 
 export default function atmosphereTest() {
   describe('Atmosphere', () => {
+    it('localEditsAreShortAndNeverSwallowAnotherTopic', 0, () => {
+      expect(editReply('泡泡慢一点')).assertEqual('嗯，让泡泡慢慢往上飘。');
+      expect(editReply('再淡一点').length > 0).assertTrue();
+      expect(editReply('爱心少一点').length > 0).assertTrue();
+      expect(editReply('今天工作太多了，我打算明天慢一点')).assertEqual('');
+      expect(editReply('请翻译“泡泡慢一点”')).assertEqual('');
+      expect(editReply('这杯茶再淡一点')).assertEqual('');
+    });
+    it('messagesHoldAutomaticAndManualArtUntilANewTurnNoCooldownOrStaleAnswers', 0, () => {
+      const vm = new AtmosphereViewModel();
+      const joy = new Atmosphere('sunset', 8, 1, 'hearts');
+      const key = vm.beginTurn('今晚的面太好吃了。');
+      vm.respond(key, '今晚的面太好吃了。', joy, true, 1000, 'savor');
+      expect(vm.remaining).assertEqual(0);
+      expect(vm.current?.accent).assertEqual('hearts');
+      const edit = vm.beginTurn('再淡一点');
+      vm.respond(edit, '再淡一点');
+      expect(vm.current?.accent).assertEqual('hearts');
+      expect(vm.current?.intensity).assertEqual(0.78);
+      const second = vm.beginTurn('太幸福了。');
+      expect(vm.current === undefined).assertTrue();
+      vm.respond(second, '太幸福了。', joy, true, 1200, 'savor');
+      expect(vm.current?.accent).assertEqual('hearts');
+      const before = vm.beginTurn('突然有点慌');
+      const fresh = vm.beginTurn('今天是星期几？');
+      vm.respond(before, '突然有点慌', new Atmosphere('coast'), true, 1300, 'steady');
+      vm.respond(fresh, '今天是星期几？');
+      expect(vm.current === undefined).assertTrue();
+      vm.respond(vm.beginTurn('想看雪'), '想看雪');
+      expect(vm.current?.type).assertEqual('snowfall');
+      expect(vm.remaining).assertEqual(0);
+      vm.respond(vm.beginTurn('保持原样'), '保持原样');
+      expect(vm.current?.type).assertEqual('snowfall');
+      vm.respond(vm.beginTurn('想看海边，保持 8 秒'), '想看海边，保持 8 秒');
+      expect(vm.remaining).assertEqual(8);
+      vm.respond(vm.beginTurn('我到了'), '我到了');
+      expect(vm.current === undefined).assertTrue();
+      expect(vm.remaining).assertEqual(0);
+      vm.reset();
+    });
     it('semanticStylesCanFollowConversationButNotOverrideManualChoices', 0, () => {
       const vm = new AtmosphereViewModel();
       const praise = new Atmosphere('sunset', 16, 1, 'gold_stars');

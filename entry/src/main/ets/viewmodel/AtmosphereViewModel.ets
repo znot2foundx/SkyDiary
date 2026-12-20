@@ -23,6 +23,7 @@ export class AtmosphereViewModel {
   private quietUntil: number = 0;
   private recent?: Atmosphere;
   private recentUntil: number = 0;
+  private holdForTurn: boolean = false;
 
   @Computed
   get ink(): string {
@@ -95,6 +96,25 @@ export class AtmosphereViewModel {
   // of a pending reply. The chat can still receive its text.
   ticket(): number {
     return this.automatic ? this.revision : -1;
+  }
+
+  // A normal send ends the previous canvas immediately. Relative edits use
+  // the existing composition. Only an explicit time limit starts a timer.
+  beginTurn(text: string): number {
+    const keep = /保持原样|(?:背景|画面|氛围)(?:就)?(?:别动|不变|不换|照旧)|(?:不|不用|不要|别)(?:再)?(?:换|改|动)(?:背景|画面|氛围)/.test(text);
+    const edit = adjustment(text) !== 0 || !!pacing(text) || !!detailChange(text) ||
+      (!!requestedAccent(text) && /加|添|放|点亮|飘|撒/.test(text));
+    if (keep || edit) {
+      this.revision++;
+    } else {
+      this.reset();
+    }
+    this.lastAuto = '';
+    this.lastAutoAt = 0;
+    this.quietUntil = 0;
+    this.mutedUntil = 0;
+    this.holdForTurn = !(explicitScene(text) && /\d{1,4}\s*秒/.test(text));
+    return this.ticket();
   }
 
   accept(ticket: number, effect?: Atmosphere, ambient: boolean = false, now: number = Date.now()): Atmosphere | undefined {
@@ -193,13 +213,17 @@ export class AtmosphereViewModel {
   }
 
   private play(effect: Atmosphere, now: number, rate: number = 1): void {
-    this.reset();
+    this.revision++;
+    this.finish();
+    this.recent = undefined;
+    this.recentUntil = 0;
     if (effect.type === RESET || effect.intensity === 0) return;
     this.lastAuto = '';
     this.tempo = rate;
     this.current = effect;
     this.recent = effect;
     this.recentUntil = now + 90000;
+    if (this.holdForTurn) return;
     this.remaining = effect.duration;
     const end = Date.now() + effect.duration * 1000;
     this.timer = setInterval(() => {
@@ -218,6 +242,7 @@ export class AtmosphereViewModel {
   }
 
   reset(): void {
+    this.holdForTurn = false;
     this.revision++;
     this.tempo = 1;
     this.recent = undefined;
