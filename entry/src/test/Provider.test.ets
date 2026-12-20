@@ -48,6 +48,11 @@ export default function providerTest() {
       }
       expect(completionResult(completion('我陪你。\n回应方式：表扬'), false, '在吗').reply).assertEqual('我陪你。');
       expect(completionResult(completion('真替你高兴！'), false, '只是转述别人的话。').uiEffect === undefined).assertTrue();
+      const older = completion('{"support":"普通","reply":"你并不孤单。我陪你缓一缓。"}');
+      expect(completionResult(older, false, '刚刚关上家门。').uiEffect?.type).assertEqual('blossom');
+      const courage = completion('{"support":"none","reply":"别怕，大胆写下你的名字吧！"}');
+      expect(completionResult(courage, false, '我还在犹豫要不要报名。').uiEffect?.accent).assertEqual('paper_planes');
+      expect(completionResult(courage, false, '我想先听你说，不需要鼓励。').uiEffect === undefined).assertTrue();
     });
     it('semanticSupportDoesNotOverrideFactsSafetyOrIntent', 0, () => {
       const raw = completion('{"reply":"我在。","support":"celebrate","uiEffect":{"type":"thunderstorm"}}');

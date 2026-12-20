@@ -32,10 +32,11 @@ function factual(text: string): boolean {
 // fallback, without requiring the person to copy a phrase in a trigger list.
 export function replySupport(reply: string): string | undefined {
   if (/不(?:用|必|要|该|想|值得).{0,4}(恭喜|庆祝|安慰|鼓励|夸)/.test(reply)) return undefined;
-  if (/恭喜|祝贺|真替你高兴|太值得庆祝/.test(reply)) return 'celebrate';
-  if (/抱抱你|给你一个拥抱|替你委屈|真让人心疼|辛苦你了|替你说了累|不用(?:再|一直)?硬撑|不用强撑|可以不用撑/.test(reply)) return 'comfort';
-  if (/做得(?:真|很|太|可真)?(?:好|棒|漂亮)|真了不起|很了不起|真厉害|值得肯定|为你骄傲|佩服你|你真的很棒|值得(?:好好)?(?:说一声|夸|被看见)|做了该做的|这份.{1,6}很难得|做得不容易/.test(reply)) return 'praise';
-  if (/给你加油|我给你打气|替你打气|你可以慢慢来|我相信你|我为你加油|走一小步|可以先试试|先迈出|迈出第一步|别急着否定自己/.test(reply)) return 'encourage';
+  if (/^(?:你|这件事你)?做得(?:真|很|太)?(?:好|棒|漂亮)/.test(reply)) return 'praise';
+  if (/恭喜|祝贺|(?:替你|为你)(?:感到|真)?高兴|值得(?:好好)?庆祝|真是个好消息/.test(reply)) return 'celebrate';
+  if (/抱抱你|给你一个拥抱|替你委屈|真让人心疼|辛苦你了|替你说了累|不用(?:再|一直)?硬撑|不用强撑|可以不用撑|你并不孤单|不必一个人扛|别急着振作|不必勉强自己/.test(reply)) return 'comfort';
+  if (/做得(?:真|很|太|可真)?(?:好|棒|漂亮)|真了不起|很了不起|真厉害|值得(?:肯定|赞扬|赞赏|称赞)|为你骄傲|佩服你|你真的很棒|值得(?:好好)?(?:说一声|夸|被看见)|做了该做的|这份.{1,6}很难得|做得不容易/.test(reply)) return 'praise';
+  if (/给你加油|我给你打气|替你打气|你可以慢慢来|我相信你|我为你加油|走一小步|可以先试试|先迈出|迈出第一步|别急着否定自己|别怕[，！]|大胆(?:去|试|迈|写|尝试)|勇敢地(?:去|迈|试)|相信自己/.test(reply)) return 'encourage';
   return undefined;
 }
 

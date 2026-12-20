@@ -77,6 +77,16 @@ export function chatRequest(messages) {
   return { messages: [{ role: 'system', content: supportGuide + direction }, ...prepared.slice(1)], format: semanticFormat };
 }
 
+// Older chat templates do not receive the schema as part of their prompt.
+function instructedChat(messages) {
+  const request = chatRequest(messages);
+  if (request.format) {
+    request.messages[0].content += '输出 JSON。先在回应方式中填写一个词（' +
+      Object.keys(supportLabels).join('、') + '），再在 reply 中写给对方三四句话。只回应已发生的细节，不说套话。';
+  }
+  return request;
+}
+
 // The installed Qwen3 4B template defaults to long responses. Use the model's
 // ChatML format with a constrained JSON reply, escaping reserved delimiters.
 export function qwenRequest(messages, scene) {
@@ -202,7 +212,7 @@ async function generate(messages, signal, scene) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model, stream: false, keep_alive: '5m',
-      ...(structured ? qwenRequest(messages, scene) : (scene === 'free_chat' ? chatRequest(messages) : { messages })),
+      ...(structured ? qwenRequest(messages, scene) : (scene === 'free_chat' ? instructedChat(messages) : { messages })),
       options: { num_ctx: 4096, num_predict: settings.maxTokens,
         repeat_penalty: scene === 'letter' ? 1.06 : 1.08, temperature: settings.temperature }
     })
@@ -246,13 +256,7 @@ export function compatibleModel({ baseURL, model, apiKey }, request = fetch) {
   const endpoint = base.href.replace(/\/+$/, '') + '/chat/completions';
   return async (messages, signal, scene) => {
     const { maxTokens, temperature } = options(scene);
-    if (scene === 'free_chat') {
-      const request = chatRequest(messages);
-      messages = request.messages;
-      if (request.format) {
-        messages[0].content += '只返回 JSON 对象，先写“回应方式”字段，再写“reply”中文正文。';
-      }
-    }
+    if (scene === 'free_chat') messages = instructedChat(messages).messages;
     const result = await request(endpoint, {
       method: 'POST', signal, redirect: 'error',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey.trim() },

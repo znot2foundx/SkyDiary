@@ -28,16 +28,29 @@ if (!$tags) {
   }
 }
 if (!$tags) { throw 'Ollama unavailable on 127.0.0.1:11434.' }
+$relay = Get-SkyRelay
+$localModels = @($tags.models | Where-Object {
+  $_.name -and $_.name -notmatch 'cloud' -and !$_.remote_host -and !$_.remote_model
+} | ForEach-Object { $_.name })
 if (!$Model) {
-  $Model = if ($tags.models.name -contains 'qwen3:4b') { 'qwen3:4b' } else { 'qwen:4b' }
+  # Reconnect to the running local relay. A fresh start works with other
+  # installed Ollama chat models even if neither previous preset is present.
+  if ($relay.service -eq 'sky-diary') { $Model = $relay.model }
+  elseif ($env:SKY_MODEL) { $Model = $env:SKY_MODEL.Trim() }
+  else {
+    $Model = @('qwen3:4b', 'qwen:4b') + $localModels | Where-Object {
+      $localModels -contains $_ -and $_ -notmatch 'embed|rerank'
+    } | Select-Object -First 1
+  }
 }
-if ($tags.models.name -notcontains $Model) { throw "Local model missing. Install with: ollama pull $Model" }
+if (!$Model -or $localModels -notcontains $Model) {
+  throw 'Choose an installed local Ollama chat model with -Model. Check ollama list.'
+}
 if (!$Device) {
   $targets = @(& $hdc list targets | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^\[' })
   if ($targets.Count -ne 1) { throw 'Start one emulator or specify -Device with its hdc serial.' }
   $Device = $targets[0]
 }
-$relay = Get-SkyRelay
 if (!$relay) {
   $previous = $env:SKY_MODEL
   try {
