@@ -128,7 +128,7 @@ export function semanticReply(result: ChatResult, latest: string, source: string
   if (source && journalFactQuestion(latest)) return { reply: result.reply, support: 'none', ambient: true };
   if (stayStill(latest) || (passage && stayStill(passage))) return { reply: result.reply, support: 'none', ambient: true };
   if (!kind) return undefined;
-  const effect = supportEffect(kind, latest, result.uiEffect, passage);
+  const effect = supportEffect(kind, latest, selected === kind ? result.uiEffect : undefined, passage);
   return { reply: result.reply, support: effect ? kind : 'none', ambient: true, uiEffect: effect };
 }
 
@@ -228,7 +228,7 @@ export function unpackReply(raw: string, writing: boolean = false, depth: number
     const decoded = JSON.parse(value) as string;
     return unpackReply(decoded, writing, depth + 1);
   }
-  const marker = value.search(/\x60{3}|\{\s*\\?["'“]|\[\s*\{|^(?:\{|\[)|<think>|["'“]?(?:uiEffect|support|回应方式|reply|intensity|duration|scene)["'”]?\s*[:：]/i);
+  const marker = value.search(/\x60{3}|\{\s*\\?["'“]|\[\s*\{|^(?:\{|\[)|<think>|["'“]?(?:uiEffect|support|回应方式|reply|intensity|duration|accent|secondary|tempo|density|warmth|scene)["'”]?\s*[:：]/i);
   let reply = (marker < 0 ? value : value.slice(0, marker)).trim();
   let effect: Atmosphere | undefined = undefined;
   let support: string | undefined = undefined;
@@ -258,7 +258,7 @@ export function unpackReply(raw: string, writing: boolean = false, depth: number
     }
   }
   if (!reply || reply.length > 1600 || /^(?:json|[\s\x60{}\[\],:"]+)$/i.test(reply) ||
-    /\x60{3}|\{\s*["'“]|["'“]?(?:uiEffect|support|回应方式|reply|intensity|duration)["'”]?\s*[:：]/i.test(reply)) {
+    /\x60{3}|\{\s*["'“]|["'“]?(?:uiEffect|support|回应方式|reply|intensity|duration|accent|secondary|tempo|density|warmth)["'”]?\s*[:：]/i.test(reply)) {
     throw new Error('回复内容无效');
   }
   return { reply: reply, uiEffect: effect, support: support };

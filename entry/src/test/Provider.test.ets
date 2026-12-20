@@ -2,6 +2,7 @@ import { describe, expect, it } from '@ohos/hypium';
 import { ProviderConfig, completionBody, completionResult, providerFailure, TRIAL_MESSAGE } from '../main/ets/model/Provider';
 import { chatPayload, journalPayload, ChatTurn, ChatMessage } from '../main/ets/model/Chat';
 import { writingPayload } from '../main/ets/model/Writing';
+import { AtmosphereViewModel } from '../main/ets/viewmodel/AtmosphereViewModel';
 
 interface Transcript {
   messages: ChatMessage[];
@@ -13,6 +14,77 @@ function completion(text: string): string {
 
 export default function providerTest() {
   describe('Provider', () => {
+    it('officialChatEnforcesJsonAndPreservesRelevantContextOnly', 0, () => {
+      const past = new ChatTurn('我坚持练字六十天了', '真不容易。', 1);
+      const fresh = chatPayload([past], '有点想她');
+      const official = completionBody('deepseek-flash', fresh, false, true);
+      expect(official.includes('"response_format":{"type":"json_object"}')).assertTrue();
+      expect(official.includes('我坚持练字六十天了')).assertFalse();
+      expect(completionBody('custom', fresh, false).includes('"response_format"')).assertFalse();
+      const letter = writingPayload('letter', '从前的日子', '', true);
+      expect(completionBody('deepseek-flash', letter, true, true).includes('"response_format"')).assertFalse();
+      const related = new ChatTurn('她昨天坐车去了外地。', '这趟路很远吗？', 2);
+      const prompt = completionBody('deepseek-flash', chatPayload([related], '有点想她'), false, true);
+      expect(prompt.includes('去了外地')).assertTrue();
+      expect(prompt.includes('本轮输出')).assertTrue();
+    });
+    it('realisticShortTurnsKeepTheirNeedsEvenIfMetadataIsMissing', 0, () => {
+      const vm = new AtmosphereViewModel();
+      const texts = ['我坚持练字六十天了', '有点想她', '想到明天的汇报，手心全是汗，心跳太快了。', '四乘以七等于多少？'];
+      const accents = ['gold_stars', 'lanterns', 'bubbles', ''];
+      for (let i = 0; i < texts.length; i++) {
+        const response = completionResult(completion('{"reply":"我在这里。"}'), false, texts[i]);
+        const ticket = vm.beginTurn(texts[i]);
+        vm.respond(ticket, texts[i], response.uiEffect, response.ambient, Date.now(), response.support);
+        expect(vm.current?.accent ?? '').assertEqual(accents[i]);
+      }
+      expect(vm.current === undefined).assertTrue();
+    });
+    it('deepSeekMayChooseAnotherSceneAndLayerForTheSameNeed', 0, () => {
+      const raw = completion('{"support":"表扬","uiEffect":{"type":"sunshine","accent":"gold_stars",' +
+        '"secondary":"paper_planes","warmth":0.5,"tempo":0.85,"density":0.6,"intensity":0.9},"reply":"六十天，真不容易。"}');
+      const result = completionResult(raw, false, '我坚持练字六十天了');
+      expect(result.uiEffect?.type).assertEqual('sunshine');
+      expect(result.uiEffect?.accent).assertEqual('gold_stars');
+      expect(result.uiEffect?.secondary).assertEqual('paper_planes');
+      expect(result.uiEffect?.tempo).assertEqual(0.85);
+      expect(result.uiEffect?.warmth).assertEqual(0.5);
+      expect(result.reply).assertEqual('六十天，真不容易。');
+      const other = completion('{"support":"表扬","uiEffect":{"type":"starry_sky","accent":"fireflies"},"reply":"真不容易。"}');
+      expect(completionResult(other, false, '字写得越来越稳了。').uiEffect?.secondary).assertEqual('fireflies');
+      expect(completionResult(other, false, '字写得越来越稳了。').uiEffect?.type).assertEqual('starry_sky');
+    });
+    it('sharedJoyAndMixedFarewellsDifferFromPraiseAndAreGatedByConsent', 0, () => {
+      const raw = completion('{"support":"同乐","uiEffect":{"type":"celebration","accent":"fireworks",' +
+        '"secondary":"music_notes","tempo":1.22},"reply":"一起开心！"}');
+      const joy = completionResult(raw, false, '快陪我一起开心一下！');
+      expect(joy.support).assertEqual('joy');
+      expect(joy.uiEffect?.accent).assertEqual('music_notes');
+      expect(joy.uiEffect?.secondary).assertEqual('fireworks');
+      const mixed = completionResult(raw, false, '毕业啦，很开心，可又舍不得大家。');
+      expect(mixed.uiEffect?.type).assertEqual('sunset');
+      expect(mixed.uiEffect?.accent).assertEqual('lanterns');
+      expect(mixed.uiEffect?.secondary).assertEqual('gold_stars');
+      for (const text of ['别换背景，陪我一起开心！', '先听我说', '我没考上，怎么也开心不起来', '翻译“快陪我一起开心”']) {
+        expect(completionResult(raw, false, text).uiEffect === undefined).assertTrue();
+      }
+      const miss = completionResult(completion('{"reply":"在听呢。"}'), false, '我想和你分享这一段', '', '忽然有点想她');
+      expect(miss.uiEffect?.accent).assertEqual('lanterns');
+    });
+    it('unsafeAndOverstimulatingCompositionsAreRejectedButTextSurvives', 0, () => {
+      const raw = completion('{"support":"安慰","uiEffect":{"type":"thunderstorm","secondary":"fireworks"},"reply":"我在呢。"}');
+      const got = completionResult(raw, false, '我今天很委屈。');
+      expect(got.uiEffect?.type).assertEqual('blossom');
+      expect(got.uiEffect?.secondary).assertEqual('');
+      const calm = completion('{"support":"专注","uiEffect":{"type":"forest","accent":"fireworks","secondary":"music_notes",' +
+        '"tempo":10,"density":10},"reply":"好。"}');
+      const result = completionResult(calm, false, '想专心写论文。');
+      expect(result.uiEffect?.accent).assertEqual('');
+      expect(result.uiEffect?.secondary).assertEqual('');
+      expect(result.uiEffect?.tempo).assertEqual(0.85);
+      expect(result.uiEffect?.density).assertEqual(0.42);
+      expect(completionResult(completion('你好。\nsecondary: music_notes'), false, '早上好').reply).assertEqual('你好。');
+    });
     it('newNeedsDistinguishEverydayPleasureFromPraiseAndFacts', 0, () => {
       const food = completion('{"reply":"热乎乎的这一口真满足。","support":"表扬"}');
       const result = completionResult(food, false, '学校里的北方面点，边走边吃的感觉真的太美好了！');
@@ -39,7 +111,7 @@ export default function providerTest() {
       const raw = journalPayload([previous], '我想和你分享这一段', '保温袋在【花盆】旁。', true);
       const input = JSON.parse(completionBody('deepseek-flash', raw, false, true)) as Transcript;
       expect(input.messages.length).assertEqual(4);
-      expect(input.messages[2].content).assertEqual('上一次回答');
+      expect(input.messages[2].content).assertEqual('{"reply":"上一次回答"}');
       expect(input.messages[3].content.includes('保温袋在［花盆］旁')).assertTrue();
       expect(input.messages[3].content.includes('我想和你分享这一段')).assertTrue();
       expect(input.messages[0].content.includes('support')).assertTrue();

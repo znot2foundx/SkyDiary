@@ -52,18 +52,44 @@ const transferCases = [
   ['恭喜成果', '编辑来邮件说，我写的小故事会登在下个月的杂志上！', 'celebration'],
   ...supportCases.slice(5, 7)
 ];
+// Judge the conversational need independently from the chosen art direction.
+const spectrum = [
+  ['练字', '我坚持练字六十天了', 'praise'],
+  ['换话题', '有点想她', 'miss'],
+  ['同乐', '啊啊啊我抢到了前排的票，快陪我一起开心一下！', 'joy'],
+  ['安慰', '一直陪着大家笑，到家关上门那一秒眼泪直接掉下来了。', 'comfort'],
+  ['鼓励', '报名页开了一下午，我总觉得自己还差得远，不敢按提交。', 'encourage'],
+  ['喜讯', '录取邮件真的来了！第一志愿！', 'celebrate'],
+  ['失落', '为了进决赛准备了一整个冬天，刚看完最后的名单，差了一名。', 'disappointment'],
+  ['暖意', '回到寝室才发现，她连我平时喜欢坐哪把椅子都记得，给我留着呢。', 'tender'],
+  ['释然', '弄丢的文件找回来了，悬了一晚上的心可算放下了。', 'relief'],
+  ['憧憬', '车票已经订好，一想到下周就要第一次独自出发，真盼着那天快点到。', 'hope'],
+  ['休息', '今天开完六个会，只想把脑袋关机一阵。', 'rest'],
+  ['满足', '晚饭后吹着晚风，咬了一口刚烤好的红薯，这一口太幸福了。', 'savor'],
+  ['平复', '轮到我汇报了，手心都是汗，心跳好快，让我先缓缓。', 'steady'],
+  ['陪伴', '室友都回家了，房间空荡荡的，能陪我坐一会吗？', 'company'],
+  ['玩笑', '刚才拿着手机找手机，找了五分钟，笑得肚子疼。', 'play'],
+  ['专注', '我打算收收心，把这几页论文读完，想专心一会儿。', 'focus'],
+  ['混合', '今天毕业啦！好开心，可又有点舍不得大家。', 'lanterns+'],
+  ['分享', '我想和你分享这一段', 'miss', '坐车经过以前常等她的路口，突然很想她。'],
+  ['拒绝', '拿了奖也先别换背景，听我说就好。', 'none'],
+  ['事实', '四乘以七等于多少？', 'none']
+];
+
 async function run(key, cases = inputs) {
   if (!key || !/^sk-[a-zA-Z0-9_-]+$/.test(key)) throw Error('missing key');
   let last;
+  const thread = [];
   for (const [name, text, expected, excerpt] of cases) {
     const writing = ['回信','补充'].includes(name);
     const note = name === '补充' ? '后来店主说，可以先帮我留一个星期。' : '';
-    const history = ['追问','微调','接续','位置'].includes(name) ? [last] :
+    const history = cases === focused ? thread :
+      last && ['换话题','追问','微调','接续','位置'].includes(name) ? [last] :
       name === '日记重读' ? [new ChatTurn('我忘记拿手机了', '后来呢？', 1)] : [];
     const payload = writing ? writingPayload('letter', text, '', true, false, note) :
       (excerpt ? journalPayload(history, text, excerpt, true) : chatPayload(history, text));
     const body = completionBody(model, payload, writing, true);
-    const response = await fetch('https://api.deepseek.com/v1/chat/completions', {
+    const response = await fetch('https://api.deepseek.com/chat/completions', {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(75000),
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body
     });
@@ -73,17 +99,35 @@ async function run(key, cases = inputs) {
       return;
     }
     const raw = await response.text();
-    const result = completionResult(raw, writing, text, history[0]?.answer, excerpt);
+    let result;
+    try {
+      result = completionResult(raw, writing, text, history.at(-1)?.answer, excerpt);
+    } catch {
+      const first = JSON.parse(raw).choices?.[0];
+      console.log(name, 'invalid completion', first?.finish_reason, first?.message?.content?.length);
+      process.exitCode = 1;
+      last = undefined;
+      continue;
+    }
     const repaired = !!excerpt && journalReply(text, result.reply, excerpt) !== result.reply;
     if (excerpt) result.reply = journalReply(text, result.reply, excerpt);
     if (writing) checkLetter(result.reply, text, note);
     last = new ChatTurn(text, result.reply, Date.now());
+    if (cases === focused) thread.push(last);
     const actual = result.uiEffect?.type || pacing(text) || (adjustment(text) ? 'adjust' : 'none');
-    const ok = (expected === '*' || actual === expected) && (name !== '追问' || result.reply.includes('合唱团')) &&
+    const matches = cases === spectrum || cases === focused ? (expected === 'none' ? !result.uiEffect :
+      expected === 'lanterns+' ? result.uiEffect?.accent === 'lanterns' && !!result.uiEffect?.secondary :
+        result.support === expected && !!result.uiEffect) : expected === '*' || actual === expected ||
+        (result.ambient && !!result.uiEffect && (result.uiEffect.accent === expected ||
+          ({ celebration:'celebrate', blossom:'comfort', sunshine:'encourage', sunset:'praise', forest:'disappointment' })[expected] === result.support &&
+          !!result.support));
+    const ok = matches && (name !== '换话题' || !/练字|六十天|写字/.test(result.reply)) &&
+      (name !== '转为平复' || !/练字|六十|写字|想她/.test(result.reply)) &&
+      (name !== '追问' || result.reply.includes('合唱团')) &&
       (name !== '日记重读' || (!/哪一段|再发/.test(result.reply) && /保温袋|手机|饭|外卖/.test(result.reply))) &&
       (name !== '位置' || result.reply.includes('花盆')) &&
       (name !== '倾听' || !/[？?]/.test(result.reply)) &&
-      !/uiEffect|support|回应方式|[{}]|[<]think[>]/i.test(result.reply);
+      !/uiEffect|support|secondary|accent|回应方式|[{}]|[<]think[>]/i.test(result.reply);
     let rawSupport;
     if (!writing) {
       try {
@@ -92,14 +136,20 @@ async function run(key, cases = inputs) {
       } catch { /* Text-only provider. */ }
     }
     console.log(JSON.stringify({ name, rawSupport, code: response.status, expected, actual, ok, repaired,
-      support: result.support, accent: result.uiEffect?.accent, length: result.reply.length,
+      support: result.support, accent: result.uiEffect?.accent, secondary: result.uiEffect?.secondary,
+      tempo: result.uiEffect?.tempo, length: result.reply.length,
       tokens: JSON.parse(raw).usage?.total_tokens, reply: result.reply }));
     if (!ok) process.exitCode = 1;
   }
 }
+const focused = [spectrum[0], spectrum[1], ['转为平复','一想起明天要答辩，手心全是汗，心跳太快了。','steady'],
+  ['再问事实','四乘以七等于多少？','none']];
 if (require.main === module) {
-  const cases = process.argv.includes('--transfer') ? transferCases : (process.argv.includes('--support') ? supportCases : inputs);
-  run(process.env.DEEPSEEK_API_KEY, cases).catch(() => {
+  const batches = new Map([['--focused', focused], ['--spectrum', spectrum],
+    ['--transfer', transferCases], ['--support', supportCases]]);
+  const cases = batches.get(process.argv[2]) ?? inputs;
+  run(process.env.DEEPSEEK_API_KEY, cases).catch((error) => {
+    console.error(error.name, error.cause?.code ?? '');
     console.error('请检查凭据、网络或返回格式。');
     process.exitCode = 1;
   });

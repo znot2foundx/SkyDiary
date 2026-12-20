@@ -1,5 +1,6 @@
 import { ChatRequest, ChatMessage, ChatResult, unpackReply, listeningReply, semanticReply, sharingPassage, journalFactQuestion } from './Chat';
 import { WritingRequest, MAX_SOURCE, MAX_LETTER_NOTE } from './Writing';
+import { conversationalNeed, factual } from './Support';
 import { ACCENTS, requestedAccent, detailChange, implicitCue, moodEffect } from './Atmosphere';
 import { Atmosphere, LIGHT_RAIN, RESET, STARRY_SKY, SUNSHINE, SNOWFALL, THUNDERSTORM, MIST, explicitScene, adjustment, pacing, quietMessage, feelingScene, BLOSSOM, FOREST, CELEBRATION } from './Atmosphere';
 
@@ -31,12 +32,17 @@ interface ThinkingMode {
   type: string;
 }
 
+interface PriorReply {
+  reply: string;
+}
+
 interface CompletionBody {
   model: string;
   messages: ChatMessage[];
   stream: boolean;
   max_tokens: number;
   thinking?: ThinkingMode;
+  response_format?: ThinkingMode;
 }
 
 interface Choice {
@@ -50,18 +56,23 @@ interface CompletionResponse {
 
 const VOICE: string = '你叫晴空，是陪人写日记的 AI 笔友。你有好奇心，说话爽快又体贴。用自然的中文，听得出轻重，也愿意留白。' +
   '只知道对方分享的文字，没有亲眼见过现场、共同往事或自己的生活经历。不可补写动作、表情、感官和动机。';
-const CHAT_GUIDE: string = '只输出一个 JSON 对象，格式为 {"support":"回应方式","reply":"中文正文"}。不要代码围栏、前言或重复正文。' +
-  '先结合上下文和授权摘录判断对方此刻需要什么，即使对方没说感受或要求换景。support 只能选以下一个中文词。' +
-  '受伤、委屈、独自强撑到撑不住选安慰。犹豫、还不敢开始、缺信心或怕失败选鼓励。默默付出、善意、坚持或进步选表扬，肯定具体做法。' +
-  '喜讯、获胜、事情有了好结果选恭喜。期待落空选失落。被惦记、安静的快乐选暖意。难题确实解决后松了口气才选释然。' +
-  '牵挂选思念，期待未来选憧憬，想喘口气选休息。享受美食、风景等生活里的小快乐选满足，不当成成绩；紧张焦躁需要缓和选平复；孤独想有人在选陪伴；分享好笑的事选玩笑；想集中注意力选专注。事实问答、普通琐事、假设转述、只想倾听、拒绝换景、危机、不确定选普通。以上一轮为背景，以最后一句的需要为准。' +
-  'reply 只写给对方的话。对方接着补充时，先接住本轮新增的细节，已经回答过的问题不能再问，别重复你上一条的句子、问法和开头。不要说自己想吃、吃过或去过。' +
-  '生活分享或倾诉用三到五句，约70至140字。挑两处在意的细节说说它们之间的联系和转折，像朋友聊天。分享小快乐时不在结尾加养生、饮食或作息建议。' +
-  '不要讲道理、分析对方、套用安慰语、连续追问或硬凑字数。只想被听见时不要提问。问事实只答具体事实。问候和调画面可以简短。' +
-  '不虚构对方的感受、细节和结果。危险时先提醒联系可信的人和当地紧急服务。不要说分类或参数。' +
-  '只在直接请求换景时可以增加 uiEffect 对象，support 选普通。type 可用 sunshine、light_rain、starry_sky、snowfall、mist、thunderstorm、' +
-  'forest、blossom、coast、sunset、celebration、fireflies、rainbow、lanterns、meteors、reset。雷雨须明说。' +
-  '可选 duration 5至30秒、intensity 0至1、accent 点缀可用 paper_planes、gold_stars、fireworks、hearts、bubbles、fireflies、rainbow、lanterns、meteors、warmth -1至1、density 0.15至1。微调时只简短答应，不另选场景。';
+const CHAT_GUIDE: string = '每轮只输出一个 JSON 对象，包含 support、uiEffect、reply 三个字段，不要代码围栏或额外文字。' +
+  '先看最后一句在表达什么、希望我怎样陪伴。哪怕只有几个字、没有明确说出感受，也要主动回应。换话题时别把前面的事硬扯进来。' +
+  'support 只选一个中文词。强撑或委屈选安慰，努力却落空选失落，犹豫不敢开始选鼓励，坚持或善意得到肯定选表扬，' +
+  '达成目标或喜讯选恭喜，开心得想有人一起分享选同乐，好笑的事选玩笑，享受美食或景色选满足，' +
+  '被人记挂选暖意，终于松口气选释然，想某个人或家乡选思念，期待未来选憧憬，紧张焦躁选平复，' +
+  '疲惫想放空选休息，孤单想有人在选陪伴，想静心做事选专注。事实问答、普通事务、假设转述、拒绝画面、只听、危险选普通。' +
+  '只要有上述需要就主动配画，不等用户提出。uiEffect 由你选底图和点缀，格式如 ' +
+  '{"type":"sunset","accent":"gold_stars","secondary":"fireflies","warmth":0.3,"density":0.6,"tempo":0.9,"intensity":0.98}。' +
+  '按内容变化，不照抄例子。type 选 sunshine、starry_sky、sunset、coast、blossom、forest、mist、celebration 其一。' +
+  'accent 主点缀和 secondary 辅点缀可选 gold_stars、fireflies、lanterns、meteors、rainbow、paper_planes、fireworks、hearts、bubbles、music_notes 或空字符串。' +
+  '表扬用金星，鼓励纸飞机，思念天灯，同乐音符，恭喜焰火，玩笑泡泡，暖意流萤。尽量选两种相配的点缀，安静时留白。' +
+  '开心又不舍时用晚霞、天灯和星光，挫折或强颜欢笑不能庆祝。warmth 冷暖 -0.6 到 0.6，density 疏密 0.15 到 1，tempo 速度 0.55 到 1.35，intensity 浓度 0.8 到 1。' +
+  '普通时 uiEffect 为 null。用户明确要求换景时 support 用普通，uiEffect 按要求选，另可用 light_rain、snowfall、thunderstorm、reset，明确指定时 duration 为 5 至 30 秒。' +
+  'reply 仅写给朋友的自然口语。先接住此刻新增的细节，不重复问答。对方分享快乐就一起乐，接住笑点，别急着分析、指导、夸张或提醒喝水。' +
+  '转入思念就单独陪伴这份想念，不猜关系，不给前一件事编因果。倾诉时回应具体处境，不说教或擅自建议。不要描述你选择的画面。' +
+  '鼓励时不承诺未确定的事情能修改、能挽回或会成功。不要替对方虚构过程或代为记日记。问事实直接答，不追问动机。' +
+  '通常三到五句，约70至140字。短句和简短问答允许留白。不连续追问，不说分类、参数或舞台动作。危险时先建议联系可信的人和当地紧急服务。';
 
 function writingGuide(scene: string): string {
   switch (scene) {
@@ -102,9 +113,25 @@ export function completionBody(model: string, payload: string, writing: boolean,
     } else {
       messages.push({ role: 'system', content: VOICE + CHAT_GUIDE });
     }
-    for (let i = 0; i < chat.messages.length; i++) {
+    const last = chat.messages[chat.messages.length - 1].content;
+    // When a person is introduced without any earlier reference, a short
+    // expression of longing shouldn't inherit an unrelated preceding story.
+    const standalone = chat.scene === 'free_chat' && last.length <= 16 &&
+      conversationalNeed(last) === 'miss' && !chat.messages.slice(0, -1).some((m: ChatMessage) =>
+        m.role === 'user' && /他|她|它|想念|惦记|朋友|同桌|同学|室友|家人|爷爷|奶奶|外婆|外公|爸爸|妈妈|哥哥|姐姐|弟弟|妹妹|我们/.test(m.content));
+    if (standalone) {
+      messages[0].content += '对方刚提到思念。别猜对方是谁或为什么想念，别劝放下。不替对方下结论，给对方留一点说下去的空间。';
+    } else if (factual(last) && !chat.source) {
+      messages[0].content += '这次只给所问的答案，support 用普通，uiEffect 用 null。不反问或联系旧话题。';
+    }
+    for (let i = standalone ? chat.messages.length - 1 : 0; i < chat.messages.length; i++) {
       const row = chat.messages[i];
       let content = row.content;
+      // Keep the response format consistent without replaying old effects.
+      if (row.role === 'assistant' && official) {
+        const previous: PriorReply = { reply: row.content };
+        content = JSON.stringify(previous);
+      }
       if (chat.scene === 'journal_chat' && chat.source && i === chat.messages.length - 1) {
         const excerpt = chat.source.replace(/【/g, '［').replace(/】/g, '］');
         content = '【本次日记摘录】\n' + excerpt + '\n【摘录结束】\n【此刻的话】' + row.content;
@@ -114,10 +141,16 @@ export function completionBody(model: string, payload: string, writing: boolean,
           content += '\n请直接回应上面这页日记。选两处有关联的细节聊聊，别问我要原文，也别点评文笔。';
         }
       }
+      if (i === chat.messages.length - 1 && messages.length > 1) {
+        content += '\n【本轮输出】历史回复只保留了正文。旧话题只用来理解指代和追问。聊新事情时，不引用上一件事的经历、数字或类比。' +
+          '按眼前这句话重新判断需要，完整输出 JSON，依次写 support、uiEffect、reply 三个字段。';
+      }
       messages.push({ role: row.role, content: content });
     }
   }
   const body: CompletionBody = { model: model, messages: messages, stream: false, max_tokens: writing ? 1800 : 600 };
+  // Only the official chat endpoint is known to accept JSON mode.
+  if (official && !writing) body.response_format = { type: 'json_object' };
   if (official && (model.startsWith('deepseek-v4-') || model === 'deepseek-flash')) body.thinking = { type: 'disabled' };
   return JSON.stringify(body);
 }
@@ -159,7 +192,7 @@ export function completionResult(raw: string, writing: boolean, latest: string, 
     const duration = seconds ? Math.max(5, Math.min(30, Number(seconds[1]))) : result.uiEffect?.duration;
     const style = request === result.uiEffect?.type ? result.uiEffect : undefined;
     return { reply: result.reply, uiEffect: new Atmosphere(request, duration, strength ?? style?.intensity,
-      requestedAccent(latest) || style?.accent, style?.warmth, style?.density) };
+      requestedAccent(latest) || style?.accent, style?.warmth, style?.density, style?.secondary, style?.tempo) };
   }
   if (/^(?:好|好的|好呀|好啊|好哇|好吧|可以|可以呀|行|行呀|嗯嗯|愿意|想看|想呀)[！!。~～]*$/.test(latest)) {
     const offer = previous.trim().match(/(?:^|[。！!，,~～\n])\s*(?:要不要|想不想|想|要|我们|我陪你|一起)(?:我陪你|一起)?(?:去湖边)?(看(?:一看|看)?星星|看星空|听听雨|听雨|看细雨|看雪|看看雪|看雪花|晒晒太阳|晒太阳)(?:吗|么|[，,]?(?:好吗|好不好))?[？?][~～]?$/);
@@ -203,7 +236,7 @@ export function completionResult(raw: string, writing: boolean, latest: string, 
     }
     if (effect.type === LIGHT_RAIN && !latest.includes('雨')) return { reply: result.reply };
     if (![SUNSHINE, STARRY_SKY, LIGHT_RAIN, 'forest', 'coast', 'sunset', 'blossom'].includes(effect.type)) return { reply: result.reply };
-    return { reply: result.reply, ambient: true, uiEffect: new Atmosphere(effect.type, 15, 0.82, effect.accent, effect.warmth, effect.density) };
+    return { reply: result.reply, ambient: true, uiEffect: new Atmosphere(effect.type, 15, 0.82, effect.accent, effect.warmth, effect.density, effect.secondary, effect.tempo) };
   }
   return result;
 }
