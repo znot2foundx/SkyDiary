@@ -2,7 +2,7 @@ import { TopBar } from '../components/Common';
 import { Theme } from '../constants/Theme';
 import { ChatTurn } from '../model/Chat';
 import { EditorArgs } from '../model/Diary';
-import { Draft, WritingArgs, MAX_QUESTION, MAX_SOURCE, draftFromText, fromSelection } from '../model/Writing';
+import { Draft, WritingArgs, MAX_SOURCE, draftFromText, fromSelection, storyRows, reviewChange } from '../model/Writing';
 import { dayKey } from '../utils/Calendar';
 import { notice } from '../utils/Notice';
 import { WritingViewModel } from '../viewmodel/WritingViewModel';
@@ -22,8 +22,8 @@ export struct WritingPage {
   @Local vm: WritingViewModel = new WritingViewModel();
   @Local selected: number[] = [];
   @Local material: string = '';
-  @Local question: string = '';
   @Local preview: boolean = false;
+  @Local revision: boolean = false;
   @Local saving: boolean = false;
   private scroller: Scroller = new Scroller();
 
@@ -38,15 +38,20 @@ export struct WritingPage {
     switch (this.args.scene) {
       case 'draft': return '整理成草稿';
       case 'letter': return '晴空回信';
-      case 'polish': return '轻轻润色';
-      default: return '聊聊这一段';
+      case 'polish': return '润色日记';
+      default: return '写作助手';
     }
   }
 
   @Computed
   get ready(): boolean {
-    return (this.sharing || this.args.scene === 'draft') && !!this.material.trim() && this.material.length <= MAX_SOURCE &&
-      (this.args.scene !== 'excerpt' || !!this.question.trim());
+    return (this.sharing || this.args.scene === 'draft') && !!this.material.trim() && this.material.length <= MAX_SOURCE;
+  }
+
+  @Computed
+  get caution(): string {
+    if (!this.vm.result || this.args.scene === 'letter') return '';
+    return reviewChange(this.material, this.args.scene === 'draft' ? this.generated.content : this.vm.result);
   }
 
   @Computed
@@ -76,7 +81,7 @@ export struct WritingPage {
       notice(this.getUIContext(), '接收方已改变，请重新打开预览');
       return;
     }
-    await this.vm.submit(this.args.scene, this.material, this.question, this.recipient);
+    await this.vm.submit(this.args.scene, this.material, '', this.recipient, this.revision);
     this.scroller.scrollEdge(Edge.Top);
   }
 
@@ -97,6 +102,19 @@ export struct WritingPage {
       return;
     }
     notice(this.getUIContext(), '正文已变化或超过 10000 字，原稿已保留');
+  }
+
+  private confirmReplace(): void {
+    this.getUIContext().showAlertDialog({
+      title: this.args.source.selection ? '用润色稿替换选段？' : '用润色稿替换原文？',
+      message: this.caution + '替换后可继续修改，点保存才会更新正式日记。',
+      primaryButton: { value: '取消', action: () => {} },
+      secondaryButton: { value: '替换', action: () => {
+        const src = this.args.source;
+        if (src.replace && src.replace(this.material, this.vm.result)) this.stack.popToIndex(src.editorIndex);
+        else notice(this.getUIContext(), '原稿已变更或字数超限，未替换');
+      } }
+    });
   }
 
   private async saveLetter(): Promise<void> {
@@ -129,7 +147,21 @@ export struct WritingPage {
   @Builder
   chooser() {
     Text('选几句，写成今天的一页').fontSize(21).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
-    Text('只列出你发过的话，按原先的顺序整理。下一步还能删改。').fontSize(14).lineHeight(23).fontColor(Theme.soft)
+    Text('只列出你发过的话。可以先跳过换景和简短应答，再逐条调整。').fontSize(14).lineHeight(23).fontColor(Theme.soft)
+    Row({ space: 10 }) {
+      Button('帮我选生活片段').height(35).fontSize(14).fontColor(Theme.accent).backgroundColor(Theme.mint)
+        .onClick(() => {
+          this.selected = storyRows(this.args.turns);
+          this.material = fromSelection(this.args.turns, this.selected);
+          if (!this.selected.length) notice(this.getUIContext(), '没有找到合适的片段，可以手动选择');
+        })
+      if (this.selected.length) {
+        Text('清除选择').fontSize(14).fontColor(Theme.soft).onClick(() => {
+          this.selected = [];
+          this.material = '';
+        })
+      }
+    }
     ForEach(this.args.turns, (turn: ChatTurn, i: number) => {
       Row({ space: 12 }) {
         Row() {
@@ -155,7 +187,7 @@ export struct WritingPage {
         Text('已禁止分享日记内容。若要使用，请在“我的 → 数据与隐私”中开启。')
           .fontColor(Theme.red).fontSize(14).lineHeight(23)
       } else {
-        Text('确认后，只将下方文字' + (this.args.scene === 'excerpt' ? '和问题' : '') +
+        Text('确认后，只将下方文字' +
           '发送给' + (this.chat.receiver || '相连电脑上的本地 AI') + '。不会写入树洞聊天记录。')
           .fontColor(Theme.soft).fontSize(14).lineHeight(23)
       }
@@ -179,20 +211,15 @@ export struct WritingPage {
       .onChange((value: string) => this.material = value)
     Text(this.material.length > MAX_SOURCE ? '超出 1200 字，请删减到想分享的片段。' :
       '这里的修改不会改变原文。').fontSize(13).fontColor(this.material.length > MAX_SOURCE ? Theme.red : Theme.soft)
-    if (this.args.scene === 'excerpt') {
-      TextArea({ text: this.question, placeholder: '你想和晴空聊什么？' }).id('excerptQuestion')
-        .padding(16).constraintSize({ minHeight: 82, maxHeight: 132 }).lineHeight(24).fontSize(16)
-        .backgroundColor(Theme.white).borderRadius(18).maxLength(MAX_QUESTION)
-        .onChange((value: string) => this.question = value)
-      if (!this.question) {
-        Row({ space: 10 }) {
-          Button('陪我读读').fontColor(Theme.accent).fontSize(14).backgroundColor(Theme.mint)
-            .onClick(() => this.question = '读完这段话，你最留意哪个小细节？')
-          Button('给点灵感').fontColor(Theme.accent).fontSize(14).backgroundColor(Theme.mint)
-            .onClick(() => this.question = '我想接着写，能给一个具体的小问题吗？')
-        }
-      }
-    }
+    Row({ space: 12 }) {
+      Column({ space: 3 }) {
+        Text(this.args.scene === 'letter' ? '多写几句' : '换个写法').fontSize(15).fontColor(Theme.ink)
+        Text(this.args.scene === 'letter' ? '围绕一个细节，写一封更长的信。' : '打散原来的句式，重新组织段落。')
+          .fontSize(13).lineHeight(19).fontColor(Theme.soft)
+      }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+      Toggle({ type: ToggleType.Switch, isOn: this.revision }).selectedColor(Theme.accent)
+        .onChange((value: boolean) => this.revision = value)
+    }.width('100%').padding(14).backgroundColor(Theme.white).borderRadius(18)
   }
 
   @Builder
@@ -213,11 +240,16 @@ export struct WritingPage {
       }
     }.width('100%').alignItems(HorizontalAlign.Start).padding(21)
     .backgroundColor(this.args.scene === 'letter' ? '#FFFCF4' : Theme.white).borderRadius(22)
-    Text('AI 生成，长按可复制。请核对内容，原文仍保留。').fontSize(13).fontColor(Theme.soft)
+    if (this.caution) {
+      Text(this.caution).fontSize(14).lineHeight(22).fontColor('#81451F')
+        .padding(12).width('100%').backgroundColor(Theme.sand).borderRadius(14)
+    } else {
+      Text('AI 生成，长按可复制。请核对内容，原文仍保留。').fontSize(13).fontColor(Theme.soft)
+    }
     Text('本次分享').fontSize(15).fontColor(Theme.accent).fontWeight(FontWeight.Medium)
     Text(this.material).fontSize(15).lineHeight(25).fontColor(Theme.soft).copyOption(CopyOptions.InApp)
-    if (this.question) {
-      Text(this.question).fontSize(15).lineHeight(24).fontColor(Theme.accent)
+    if (this.args.scene === 'polish' && this.vm.result.replace(/[，。！？、\s]/g, '') === this.material.replace(/[，。！？、\s]/g, '')) {
+      Text('这一版改动很少。返回调整后可选择另一种写法。').fontSize(13).fontColor(Theme.soft)
     }
     Button('返回调整').fontSize(14).fontColor(Theme.accent).backgroundColor(Theme.mint)
       .onClick(() => this.vm.reset()).enabled(!this.saving)
@@ -231,7 +263,7 @@ export struct WritingPage {
         Text('晴空正在读…').fontSize(15).fontColor(Theme.soft).layoutWeight(1)
         Button('停止').fontColor(Theme.ink).backgroundColor(Theme.sand).onClick(() => this.vm.reset())
       } else if (this.vm.result) {
-        if (this.args.source.insert && this.args.scene !== 'excerpt') {
+        if (this.args.source.insert) {
           Button('追加到文末').fontSize(15).backgroundColor(Theme.accent).layoutWeight(1)
             .onClick(() => this.insert())
         }
@@ -240,11 +272,10 @@ export struct WritingPage {
         } else if (this.args.scene === 'letter') {
           Button('保存这封回信').fontSize(15).backgroundColor(Theme.accent).layoutWeight(1)
             .enabled(!this.saving).onClick(() => this.keepLetter())
-        } else if (this.args.scene === 'excerpt') {
-          Button('换个问题').fontSize(15).backgroundColor(Theme.accent).layoutWeight(1).onClick(() => {
-            this.vm.reset();
-            this.question = '';
-          })
+        } else if (this.args.scene === 'polish' && this.args.source.replace &&
+          this.material.trim() === (this.args.source.selection || this.args.source.body).trim()) {
+          Button(this.args.source.selection ? '替换选段' : '替换原文').fontSize(15).backgroundColor(Theme.accent).layoutWeight(1)
+            .onClick(() => this.confirmReplace())
         }
       } else {
         Text(this.material.length + ' / ' + MAX_SOURCE).fontSize(13)

@@ -11,13 +11,13 @@ export class WritingViewModel {
   private generation: number = 0;
   private service: ChatService = new ChatService();
 
-  async submit(scene: string, source: string, question: string, target?: ProviderConfig): Promise<void> {
+  async submit(scene: string, source: string, question: string, target?: ProviderConfig, revision: boolean = false): Promise<void> {
     if (this.waiting) return;
     const token = ++this.generation;
     this.waiting = true;
     this.error = '';
     try {
-      const payload = writingPayload(scene, source, question, true);
+      const payload = writingPayload(scene, source, question, true, revision);
       const result = await this.service.write(payload, target);
       if (this.generation === token) this.result = result;
     } catch (err) {

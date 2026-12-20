@@ -33,15 +33,28 @@ const cases = [
   ['free_chat', '来一场雷雨吧。', undefined, 'thunderstorm'],
   ['free_chat', '让这里起雾吧。', undefined, 'mist'],
   ['free_chat', '今晚下雪了，不用换背景。'],
-  ['free_chat', '换回实况。', undefined, 'reset']
+  ['free_chat', '换回实况。', undefined, 'reset'],
+  ['free_chat', '我终于通过四级考试了！', undefined, 'celebration'],
+  ['free_chat', '带我去海边，保持30秒。', undefined, 'coast', 'invite'],
+  ['free_chat', '让海浪慢一点。', undefined, undefined, 'adjust'],
+  ['free_chat', '想看看樱花。', undefined, 'blossom'],
+  ['free_chat', '换成森林吧。', undefined, 'forest'],
+  ['free_chat', '来点晚霞。', undefined, 'sunset'],
+  ['journal_chat', '我想和你分享这一段', undefined, undefined, 'invite'],
+  ['journal_chat', '还记得我点了什么吗？', undefined, undefined, 'adjust'],
+  ['draft', '我终于通过四级考试了！\n这次整整准备了三个月，今天终于看到成绩了。\n我最想告诉妈妈这个好消息。'],
+  ['polish', '还有豆豉很下饭，这一份8块多还行吧，就是菜种类有点少，我每次去都觉得选择真的有点少。', undefined, undefined, 'revision'],
+  ['letter', '我终于通过四级了！准备了三个月，看到成绩后最想告诉妈妈。', undefined, undefined, 'revision']
 ];
 
 let invitation = [];
 for (const [scene, source, question, expected, step] of cases) {
-  const chat = scene === 'free_chat';
+  const chat = scene === 'free_chat' || scene === 'journal_chat';
   const history = step === 'accept' || step === 'adjust' ? invitation : [];
   const input = chat ? { scene, messages: [...history, { role: 'user', content: source }] } :
     { scene, version: 1, consent: true, source, question };
+  if (scene === 'journal_chat') Object.assign(input, { consent: true, source: '午饭点了豆豉炒肉。八块多一份，很下饭。' });
+  if (step === 'revision') input.revision = true;
   const before = Date.now();
   console.log('\n', scene, source, question ?? '');
   try {
@@ -58,6 +71,11 @@ for (const [scene, source, question, expected, step] of cases) {
       process.exitCode = 1;
     }
     if (!reply?.trim()) throw new Error('空回复');
+    if (scene === 'journal_chat' && step === 'adjust' && !reply.includes('豆豉')) flags.push('核对日记指代');
+    if (scene === 'draft' || scene === 'polish') {
+      const compact = s => s.replace(/[\p{P}\s]/gu, '');
+      if (compact(reply).endsWith(compact(source))) flags.push('正文与原文近乎相同');
+    }
     if (expected !== 'choose' && expected !== uiEffect?.type) {
       flags.push('氛围与预期不符');
       process.exitCode = 1;
@@ -67,8 +85,8 @@ for (const [scene, source, question, expected, step] of cases) {
     if (source.includes('先听') && /[?？]/.test(reply)) flags.push('倾听时追问');
     if (source.includes('不用换背景') && /[雨雪]停|放晴|转晴|天晴/.test(reply)) flags.push('疑似补写天气变化');
     if (scene === 'letter') {
-      const quote = reply.match(/[“「"'‘]([^”」"'’]+)[”」"'’]/)?.[1];
-      if (!quote || !source.includes(quote)) flags.push('回信引文需要核对');
+      if (/^(读到|看到|从你的文字)|文笔|写得|说明你/.test(reply)) flags.push('可能在点评文章');
+      if (reply.length < 65 || !reply.includes('\n')) flags.push('回信篇幅或分段需核对');
     }
     if (/作为一个|作为AI|作为一名|\[你的名字\]|祝您|再接再厉/.test(reply)) flags.push('套语或占位符');
     if (scene === 'draft' && !reply.includes('\n')) flags.push('标题未分行');

@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { ChatTurn, chatPayload } from '../main/ets/model/Chat';
-import { appendText, draftFromText, fromSelection, writingPayload } from '../main/ets/model/Writing';
+import { appendText, draftFromText, fromSelection, writingPayload, storyRows, reviewChange } from '../main/ets/model/Writing';
 
 export default function writingTest() {
   describe('Writing', () => {
@@ -26,6 +26,18 @@ export default function writingTest() {
       const turns = [new ChatTurn('甲', '助手一', 1), new ChatTurn('乙', '助手二', 2), new ChatTurn('丙', '助手三', 3)];
       expect(fromSelection(turns, [2, 0, 2])).assertEqual('甲\n丙');
       expect(fromSelection(turns, [])).assertEqual('');
+    });
+    it('oneTapSelectionLeavesOutSceneryAndKeepsFacts', 0, () => {
+      const items = ['终于通过四级啦', '带我去海边，保持30秒。', '让海浪慢一点。', '好呀', '再淡一点', '我想告诉妈妈'];
+      const turns = items.map((q: string, i: number) => new ChatTurn(q, '不分享晴空的话', i));
+      expect(fromSelection(turns, storyRows(turns))).assertEqual('终于通过四级啦\n我想告诉妈妈');
+      expect(writingPayload('letter', '这篇', '', true, true).includes('"revision":true')).assertTrue();
+    });
+    it('reviewFlagsChangesOfIntentNumbersAndNegation', 0, () => {
+      expect(reviewChange('我想告诉妈妈', '我告诉妈妈').includes('打算')).assertTrue();
+      expect(reviewChange('八块多', '八块左右').includes('价格')).assertTrue();
+      expect(reviewChange('没能通过', '通过了').includes('否定')).assertTrue();
+      expect(reviewChange('我想告诉妈妈', '最想告诉妈妈。')).assertEqual('');
     });
     it('draftTitleAndFallback', 0, () => {
       const normal = draftFromText('桥上\n\n夜里有风。');
