@@ -1,6 +1,7 @@
 import { displaySync } from '@kit.ArkGraphics2D';
 import { sceneForEffect } from '../model/Atmosphere';
 import { AtmosphereViewModel } from '../viewmodel/AtmosphereViewModel';
+import { SkyLights } from './SkyLights';
 
 function artwork(scene: string): Resource {
   switch (scene) {
@@ -31,6 +32,7 @@ function artwork(scene: string): Resource {
 struct WeatherMotion {
   @Require @Param scene: string;
   @Param tempo: number = 1;
+  @Param density: number = 0.65;
   @Local moving: boolean = false;
   private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true));
 
@@ -66,7 +68,7 @@ struct WeatherMotion {
     const palette = ribbons ? ['#F85E63', '#008F95', '#E69B28', '#9262C6', '#FC8A52', '#FBFFEF'] :
       (petals ? ['#ED7796', '#FFB5BC', '#FFEDF1', '#F38AA8'] : ['#82AB5F', '#39745E', '#BED36F', '#FFDC72']);
     const band = h / 4;
-    for (let i = 0; i < (ribbons ? 24 : 12); i++) {
+    for (let i = 0; i < Math.round((ribbons ? 24 : 12) * this.density / 0.65); i++) {
       const x = w * ((i * 43 + 13) % 101) / 101;
       const f = ((i * i * 13 + i * 11) % 107) / 107;
       for (let row = -1; row < 4; row++) {
@@ -101,7 +103,7 @@ struct WeatherMotion {
   private precipitation(w: number, h: number): void {
     const c = this.ctx;
     const band = h / 4;
-    const count = this.storm ? 54 : (this.snow ? 28 : 36);
+    const count = Math.round((this.storm ? 54 : (this.snow ? 28 : 36)) * this.density / 0.65);
     c.strokeStyle = this.storm ? '#97D2E5FB' : '#A9E7F5FF';
     c.lineWidth = this.storm ? 1.6 : 1.28;
     c.lineCap = 'round';
@@ -137,7 +139,7 @@ struct WeatherMotion {
     c.fillRect(0, 0, w, h);
     c.fillStyle = '#EFFFFEE9';
     if (!night) return;
-    for (let i = 0; i < 48; i++) {
+    for (let i = 0; i < Math.round(48 * this.density / 0.65); i++) {
       const x = w * ((i * 67 + 5) % 103) / 103;
       const y = h * (0.07 + 0.28 * ((i * 31 + i * i) % 157) / 157);
       const r = i % 6 === 0 ? 3.5 : 1.1;
@@ -295,6 +297,9 @@ struct Ripples {
 @ComponentV2
 export struct LakeScene {
   @Require @Param scene: string;
+  @Param accent: string = '';
+  @Param warmth: number = 0;
+  @Param density: number = 0.65;
   @Param tempo: number = 1;
   @Param animate: boolean = true;
   @Param intensity: number = 1;
@@ -307,8 +312,8 @@ export struct LakeScene {
           Image(artwork(name)).width('100%').height('100%').objectFit(ImageFit.Cover)
           if (this.animate && !this.reduced) {
             ForEach([this.tempo], (rate: number) => {
-              WeatherMotion({ scene: name, tempo: rate })
-            }, (rate: number) => rate.toString())
+              WeatherMotion({ scene: name, tempo: rate, density: this.density })
+            }, (rate: number) => rate.toString() + '-' + this.density.toString())
             Column() {
               Blank().height('49%')
               Row() {
@@ -319,6 +324,12 @@ export struct LakeScene {
         }.width('100%').height('100%')
         .transition(TransitionEffect.OPACITY.animation({ duration: this.reduced ? 0 : 850, curve: Curve.EaseInOut }))
       }, (name: string) => name)
+      Row().width('100%').height('100%').backgroundColor(this.warmth >= 0 ? '#FF9B46' : '#4775C9')
+        .opacity(Math.abs(this.warmth) * 0.29).animation({ duration: this.reduced ? 0 : 680 })
+      if (this.accent && this.animate) {
+        SkyLights({ kind: this.accent, density: this.density, tempo: this.tempo, still: this.reduced })
+          .transition(TransitionEffect.OPACITY.animation({ duration: this.reduced ? 0 : 600 }))
+      }
       Row().width('100%').height('100%').backgroundColor('#F1F6F8')
         .opacity((1 - this.intensity) * 0.76).animation({ duration: this.reduced ? 0 : 450 })
     }.width('100%').height('100%').clip(true)
@@ -336,6 +347,7 @@ export struct AtmosphereLayer {
   build() {
     if (this.always || this.vm.current) {
       LakeScene({ scene: sceneForEffect(this.vm.current?.type ?? '', this.live), tempo: this.vm.tempo,
+        accent: this.vm.current?.accent ?? '', warmth: this.vm.current?.warmth ?? 0, density: this.vm.current?.density ?? 0.65,
         intensity: this.vm.current?.intensity ?? 0.9, animate: this.active, reduced: this.vm.reduced })
     }
   }

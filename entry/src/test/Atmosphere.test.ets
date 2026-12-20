@@ -1,11 +1,61 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { Atmosphere, LIGHT_RAIN, STARRY_SKY, SUNSHINE, RESET, MIST, SNOWFALL, THUNDERSTORM,
-  adjustment, sceneForEffect } from '../main/ets/model/Atmosphere';
+  adjustment, sceneForEffect, feelingScene, requestedAccent, detailChange } from '../main/ets/model/Atmosphere';
 import { readChatResponse, ChatTurn } from '../main/ets/model/Chat';
 import { AtmosphereViewModel } from '../main/ets/viewmodel/AtmosphereViewModel';
 
 export default function atmosphereTest() {
   describe('Atmosphere', () => {
+    it('atmosphereCanBeProactiveWithoutAnExplicitSceneRequest', 0, () => {
+      const vm = new AtmosphereViewModel();
+      vm.respond(vm.ticket(), '今天其实挺开心的，但想安安静静地待着', undefined, false, 1000);
+      expect(vm.current?.accent).assertEqual('fireflies');
+      expect(sceneForEffect(vm.current?.type ?? '', 'rain')).assertEqual('sunset');
+      vm.respond(vm.ticket(), '悬着的心终于落地了', undefined, false, 4000);
+      expect(vm.current?.accent).assertEqual('rainbow');
+      vm.respond(vm.ticket(), '好久没回家了，有点想外婆。', undefined, false, 8000);
+      expect(vm.current?.accent).assertEqual('lanterns');
+      vm.respond(vm.ticket(), '好期待明天第一次上台', undefined, false, 12000);
+      expect(vm.current?.accent).assertEqual('meteors');
+      vm.respond(vm.ticket(), '脑子好乱，累到不想说话', undefined, false, 16000);
+      expect(vm.current?.type).assertEqual('coast');
+      vm.reset();
+    });
+    it('compoundLightEditsKeepTheCoastAndManualPriority', 0, () => {
+      const vm = new AtmosphereViewModel();
+      vm.respond(vm.ticket(), '带我去海边，保持25秒');
+      vm.respond(vm.ticket(), '加几只萤火虫');
+      vm.respond(vm.ticket(), '再少一点');
+      vm.respond(vm.ticket(), '色调暖一点');
+      vm.respond(vm.ticket(), '再慢一点');
+      vm.respond(vm.ticket(), '再淡一点');
+      vm.respond(vm.ticket(), '终于松了一口气');
+      expect(vm.current?.type).assertEqual('coast');
+      expect(vm.current?.accent).assertEqual('fireflies');
+      expect(vm.current?.duration).assertEqual(25);
+      expect(vm.current?.density).assertEqual(0.4);
+      expect(vm.current?.warmth).assertEqual(0.38);
+      expect(vm.tempo).assertEqual(0.68);
+      vm.respond(vm.ticket(), '去掉萤火虫');
+      expect(vm.current?.accent).assertEqual('');
+      expect(vm.current?.type).assertEqual('coast');
+      vm.respond(vm.ticket(), '换回实况');
+      expect(vm.current === undefined).assertTrue();
+      vm.reset();
+    });
+    it('safeLayerParametersAndNoFalsePositives', 0, () => {
+      const got = readChatResponse('{"reply":"嗯","uiEffect":{"type":"coast","accent":"lanterns","warmth":9,"density":-1}}');
+      expect(got.uiEffect?.warmth).assertEqual(1);
+      expect(got.uiEffect?.density).assertEqual(0.15);
+      expect(got.uiEffect?.accent).assertEqual('lanterns');
+      for (const bad of ['"accent":"script"', '"warmth":"warm"', '"density":null']) {
+        expect(readChatResponse('{"reply":"好","uiEffect":{"type":"sunshine",' + bad + '}}').uiEffect === undefined).assertTrue();
+      }
+      for (const text of ['好想家，但不换背景', '我想念她，先听我说', '如果我好期待明天', '解释流星是什么', '我不想看萤火虫',
+        '一杯茶再暖一点', '我昨天看到彩虹了', '翻译“好期待明天”', '我想吃的苹果再多一点']) {
+        expect(feelingScene(text) + requestedAccent(text) + detailChange(text)).assertEqual('');
+      }
+    });
     it('automaticToneChangesCanFollowEachOtherButNeverReplaceUserChoices', 0, () => {
       const vm = new AtmosphereViewModel();
       vm.respond(vm.ticket(), '我终于通过四级考试了！', undefined, false, 1000);
