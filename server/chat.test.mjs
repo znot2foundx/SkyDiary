@@ -233,6 +233,10 @@ test('local letter keeps three distinct paragraphs, without leaking fields or re
   assert.equal(qwenReply(reply, 'letter'), '好喜欢这一句。\n\n第二句。\n\n下次再聊。');
   const repeated = { response: JSON.stringify({ 摘录一: '甲', 摘录二: '乙', 摘录三: '丙', 回信第一段: '开头。', 回信第二段: '喜欢这句。', 回信第三段: '喜欢这句' }) };
   assert.equal(qwenReply(repeated, 'letter'), '开头。\n\n喜欢这句。');
+  const invented = JSON.parse(reply.response);
+  invented.回信第二段 = '等车的时间变得特别了。这让我想起上次在公园看到的那只猫。它总是安静地出现。';
+  const clean = qwenReply({ response: JSON.stringify(invented) }, 'letter');
+  assert.equal(clean, '好喜欢这一句。\n\n等车的时间变得特别了。\n\n下次再聊。');
   assert.equal(qwenReply(reply, 'free_chat'), '');
   assert.equal(qwenReply({ response: '{"reply":"嗯","wish":" "}' }, 'letter'), '');
   assert.equal(qwenReply({ response: '{"reply":"嗯","wish":"好","scene":"coast"}' }, 'letter'), '');
@@ -249,6 +253,7 @@ test('only a confirmed letter accepts an optional separate note', () => {
   assert.deepEqual(ranges.format.properties.摘录一.enum, ['第一件事']);
   assert.deepEqual(ranges.format.properties.摘录二.enum, ['后来转折', '最后到家']);
   assert.deepEqual(ranges.format.properties.摘录三.enum, ['新的补充']);
+  assert.equal(ranges.format.properties.回信第三段.minLength, 50);
   assert.doesNotMatch(extra[0].content, /小狗/);
   for (const bad of [{ note: 42 }, { note: '啊'.repeat(301) }, { note: '甲', scene: 'draft' }, { note: '乙', consent: false }]) {
     assert.throws(() => writingMessages({ ...letter, ...bad }));

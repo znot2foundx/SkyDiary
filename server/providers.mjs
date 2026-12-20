@@ -90,7 +90,7 @@ export function qwenRequest(messages, scene) {
     raw: true,
     prompt: lines.join('') + '<|im_start|>assistant\n<think>\n\n</think>\n\n',
     format: letter ? { type: 'object', properties: Object.fromEntries(fields.map((key, i) =>
-      [key, i % 2 ? { type: 'string' } : { type: 'string', enum: anchors[i / 2] }])),
+      [key, i % 2 ? { type: 'string', minLength: 50, maxLength: 155 } : { type: 'string', enum: anchors[i / 2] }])),
       required: fields, additionalProperties: false } : { type: 'object', properties: {
       ...(draft ? { title: { type: 'string' } } : {}),
       reply: { type: 'string' },
@@ -105,7 +105,13 @@ function letterText(result) {
   const parts = [result.回信第一段, result.回信第二段, result.回信第三段];
   if (parts.some(part => typeof part !== 'string' || !part.trim())) return '';
   const unique = new Set();
-  return parts.map(part => part.trim()).filter(part => {
+  return parts.map(part => {
+    // Discard autobiographical asides from the model, including follow-on
+    // sentences about an invented animal or person. Keep the other paragraphs.
+    const sentences = part.trim().match(/[^。！？\n]+[。！？]?/gu) ?? [];
+    const aside = sentences.findIndex(s => /(?:让我想起|我想起|我记得|我还记得|我也有过|我也曾)(?:了)?(?:自己|我|小时候|有一回|有一次|上次|那年|以前|去年)|我(?:上次|昨天|小时候|去年|当时也|曾经)(?:在|去|见|看|听|也|有|遇)/u.test(s));
+    return (aside < 0 ? sentences : sentences.slice(0, aside)).join('');
+  }).filter(part => {
     const key = part.replace(/[\p{P}\s]/gu, '');
     if (!key || unique.has(key)) return false;
     unique.add(key);
