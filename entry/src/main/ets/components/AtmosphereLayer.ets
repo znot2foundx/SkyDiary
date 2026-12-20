@@ -296,6 +296,76 @@ struct Ripples {
   }
 }
 
+// Keep the outgoing illustration opaque until its replacement is decoded.
+// Only still art is double-buffered. Rapid reversals reuse the same two images.
+@ComponentV2
+struct SceneBackdrop {
+  @Require @Param scene: string;
+  @Require @Param smooth: boolean;
+  @Local layers: string[] = [];
+  @Local blend: number = 0;
+  private revision: number = 0;
+  private fading: boolean = false;
+
+  aboutToAppear(): void {
+    this.layers = [this.scene];
+  }
+
+  aboutToDisappear(): void {
+    this.revision++;
+  }
+
+  @Monitor('scene', 'smooth')
+  private change(): void {
+    if (!this.smooth) {
+      this.revision++;
+      this.fading = false;
+      this.layers = [this.scene];
+      this.blend = 0;
+      return;
+    }
+    if (this.fading) {
+      // A third destination waits for this dissolve. Only the latest is kept.
+      const index = this.layers.indexOf(this.scene);
+      if (index >= 0 && this.blend !== index) this.fade(index);
+      return;
+    }
+    const base = this.layers[0];
+    this.layers = base === this.scene ? [base] : [base, this.scene];
+  }
+
+  private fade(target: number): void {
+    const id = ++this.revision;
+    const reverse = this.fading;
+    this.fading = true;
+    this.getUIContext().animateTo({
+      duration: reverse ? 380 : 820, delay: reverse ? 0 : 100, curve: Curve.EaseInOut,
+      onFinish: () => {
+        if (id !== this.revision) return;
+        this.fading = false;
+        this.layers = [this.layers[target]];
+        this.blend = 0;
+        if (this.scene !== this.layers[0]) this.change();
+      }
+    }, () => this.blend = target);
+  }
+
+  build() {
+    Stack() {
+      ForEach(this.layers, (name: string) => {
+        Image(artwork(name)).width('100%').height('100%').objectFit(ImageFit.Cover)
+          .opacity(this.layers[0] === name ? 1 : this.blend)
+          .onComplete((event) => {
+            if (event?.loadingStatus === 1 && !this.fading && this.layers[1] === name) this.fade(1);
+          })
+          .onError(() => {
+            if (!this.fading && this.layers[1] === name) this.layers = [this.layers[0]];
+          })
+      }, (name: string) => name)
+    }.width('100%').height('100%')
+  }
+}
+
 @ComponentV2
 export struct LakeScene {
   @Require @Param scene: string;
@@ -309,18 +379,32 @@ export struct LakeScene {
   @Param intensity: number = 1;
   @Param reduced: boolean = false;
 
+  @Computed
+  get smooth(): boolean {
+    return this.animate && !this.reduced;
+  }
+
+  private dissolve(delay: number): TransitionEffect {
+    return TransitionEffect.asymmetric(
+      TransitionEffect.OPACITY.animation({ duration: this.smooth ? 730 : 0,
+        delay: this.smooth ? delay : 0, curve: Curve.EaseInOut }),
+      TransitionEffect.OPACITY.animation({ duration: this.smooth ? 340 : 0, curve: Curve.EaseOut }));
+  }
+
   build() {
     Stack({ alignContent: Alignment.Top }) {
-      ForEach([this.scene], (name: string) => {
-        Stack({ alignContent: Alignment.Top }) {
-          Image(artwork(name)).width('100%').height('100%').objectFit(ImageFit.Cover)
-          if (this.sky && ['dawn', 'dusk', 'twilight'].includes(this.sky.phase)) {
-            Row().width('100%').height('100%').linearGradient({ angle: 180,
-              colors: this.sky.phase === 'twilight' ? [['#70373178', 0], ['#67FF9A8B', 0.43], ['#00224165', 1]] :
-                this.sky.phase === 'dawn' ? [['#67998BD1', 0], ['#94FFCAA1', 0.39], ['#0EFFE3E1', 0.85]] :
-                [['#40E57C78', 0], ['#5CFB9956', 0.43], ['#14484578', 1]] })
-          }
-          if (this.animate && !this.reduced) {
+      SceneBackdrop({ scene: this.scene, smooth: this.smooth })
+      ForEach(this.sky && ['dawn', 'dusk', 'twilight'].includes(this.sky.phase) ? [this.sky.phase] : [],
+        (phase: string) => {
+          Row().width('100%').height('100%').linearGradient({ angle: 180,
+            colors: phase === 'twilight' ? [['#70373178', 0], ['#67FF9A8B', 0.43], ['#00224165', 1]] :
+              phase === 'dawn' ? [['#67998BD1', 0], ['#94FFCAA1', 0.39], ['#0EFFE3E1', 0.85]] :
+              [['#40E57C78', 0], ['#5CFB9956', 0.43], ['#14484578', 1]] })
+            .transition(this.dissolve(70))
+        }, (phase: string) => phase)
+      if (this.smooth) {
+        ForEach([this.scene], (name: string) => {
+          Stack({ alignContent: Alignment.Top }) {
             CloudDrift({ scene: name, clouds: this.sky?.clouds ?? 0.33, speed: this.sky?.drift ?? 1,
               reverse: this.sky?.reverse ?? false, tempo: this.tempo })
             ForEach([this.tempo], (rate: number) => {
@@ -332,23 +416,24 @@ export struct LakeScene {
                 Ripples({ scene: name, tempo: this.tempo })
               }.width('100%').height('13%')
             }.width('100%').height('100%')
-          }
-        }.width('100%').height('100%')
-        .transition(TransitionEffect.OPACITY.animation({ duration: this.reduced ? 0 : 850, curve: Curve.EaseInOut }))
-      }, (name: string) => name)
-      Row().width('100%').height('100%').backgroundColor(this.warmth >= 0 ? '#FF9B46' : '#4775C9')
-        .opacity(Math.abs(this.warmth) * 0.29).animation({ duration: this.reduced ? 0 : 680 })
+          }.width('100%').height('100%').transition(this.dissolve(120))
+        }, (name: string) => name)
+      }
+      Row().width('100%').height('100%').backgroundColor('#FF9B46')
+        .opacity(Math.max(0, this.warmth) * 0.29).animation({ duration: this.smooth ? 750 : 0 })
+      Row().width('100%').height('100%').backgroundColor('#4775C9')
+        .opacity(Math.max(0, -this.warmth) * 0.29).animation({ duration: this.smooth ? 750 : 0 })
       if (this.secondary && this.animate) {
         SkyLights({ kind: this.secondary, density: this.density * 0.72, tempo: this.tempo * 0.84,
           still: this.reduced, distant: true })
-          .transition(TransitionEffect.OPACITY.animation({ duration: this.reduced ? 0 : 900 }))
+          .transition(this.dissolve(230))
       }
       if (this.accent && this.animate) {
         SkyLights({ kind: this.accent, density: this.density, tempo: this.tempo, still: this.reduced })
-          .transition(TransitionEffect.OPACITY.animation({ duration: this.reduced ? 0 : 600 }))
+          .transition(this.dissolve(140))
       }
       Row().width('100%').height('100%').backgroundColor('#F1F6F8')
-        .opacity((1 - this.intensity) * 0.76).animation({ duration: this.reduced ? 0 : 450 })
+        .opacity((1 - this.intensity) * 0.76).animation({ duration: this.smooth ? 640 : 0 })
     }.width('100%').height('100%').clip(true)
     .hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
   }

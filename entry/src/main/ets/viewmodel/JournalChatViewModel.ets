@@ -63,6 +63,8 @@ export class JournalChatViewModel {
   }
   @Trace input: string = '';
   @Trace pending: string = '';
+  @Trace pendingAt: number = 0;
+  @Trace pendingExcerpt: string = '';
   @Trace error: string = '';
   @Trace waiting: boolean = false;
   private generation: number = 0;
@@ -92,6 +94,9 @@ export class JournalChatViewModel {
     const token = ++this.generation;
     const text = this.input.trim();
     const ticket = chat.atmosphere.beginTurn(text);
+    const previous = this.turns.slice().reverse().find((t: ChatTurn) => !!t.excerpt);
+    this.pendingExcerpt = previous?.excerpt === this.snapshot ? '' : this.snapshot;
+    this.pendingAt = Date.now();
     this.pending = text;
     this.input = '';
     this.waiting = true;
@@ -105,11 +110,10 @@ export class JournalChatViewModel {
         this.error = '分享已结束，请重新确认。';
         return;
       }
-      const turn = new ChatTurn(text, journalReply(text, result.reply, this.snapshot), Date.now());
+      const turn = new ChatTurn(text, journalReply(text, result.reply, this.snapshot), this.pendingAt);
       // Preserve each distinct authorized passage once. The payload builder only reads question/answer.
-      const previous = this.turns.slice().reverse().find((t: ChatTurn) => !!t.excerpt);
-      if (previous?.excerpt === this.snapshot) ensureFreshReply(this.turns, text, turn.answer);
-      if (previous?.excerpt !== this.snapshot) turn.excerpt = this.snapshot;
+      if (this.pendingExcerpt) turn.excerpt = this.pendingExcerpt;
+      else ensureFreshReply(this.turns, text, turn.answer);
       const thread = this.book.append(turn);
       // The invitation may use the passage's tone once, never a command inside a quoted diary.
       if (result.support) {
@@ -122,7 +126,7 @@ export class JournalChatViewModel {
       } else {
         chat.atmosphere.respond(ticket, text, result.uiEffect, result.ambient);
       }
-      this.pending = '';
+      this.clearPending();
       this.saving = true;
       try {
         await this.table.append(this.owner, thread, turn);
@@ -138,10 +142,16 @@ export class JournalChatViewModel {
       }
     } finally {
       if (this.generation === token) {
-        this.pending = '';
+        this.clearPending();
         this.waiting = false;
       }
     }
+  }
+
+  private clearPending(): void {
+    this.pending = '';
+    this.pendingAt = 0;
+    this.pendingExcerpt = '';
   }
 
   stop(): void {
@@ -149,7 +159,7 @@ export class JournalChatViewModel {
     this.service.cancel();
     if (this.pending) this.input = this.pending;
     this.waiting = false;
-    this.pending = '';
+    this.clearPending();
     this.error = '';
   }
 

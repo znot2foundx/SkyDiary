@@ -58,6 +58,17 @@ export class Atmosphere implements EffectSuggestion {
   }
 }
 
+// Echo only one small element at the edge of the newest reply. Large sky
+// effects (rainbows, fireworks, planes) stay behind the conversation.
+export function bubbleMotif(effect?: Atmosphere): string {
+  if (!effect || effect.intensity < 0.32 || effect.density < 0.22) return '';
+  for (const kind of [effect.accent, effect.secondary]) {
+    if ([STARS, HEARTS, NOTES, BUBBLES, FIREFLIES].includes(kind)) return kind;
+  }
+  if ([BLOSSOM, FOREST, CELEBRATION].includes(effect.type)) return effect.type;
+  return '';
+}
+
 // The relay is not a trust boundary. Never pass a raw model object to ArkUI.
 export function validateEffect(input?: EffectSuggestion): Atmosphere | undefined {
   if (!input || typeof input !== 'object' || Array.isArray(input) ||

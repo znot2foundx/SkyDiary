@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { ChatTurn, chatFailure, chatPayload, describeModel, readReply, journalPayload, historyReply, journalReply, ensureFreshReply } from '../main/ets/model/Chat';
 import { completionBody } from '../main/ets/model/Provider';
-import { ConversationBook } from '../main/ets/model/Conversation';
+import { ConversationBook, startsGroup } from '../main/ets/model/Conversation';
 
 interface Message {
   content: string;
@@ -15,6 +15,29 @@ interface Payload {
 
 export default function chatTest() {
   describe('Chat', () => {
+    it('stampUsesTheSendTimeAcrossMinuteAndDayBoundaries', 0, () => {
+      const start = new Date(2026, 11, 20, 12, 59, 59).getTime();
+      expect(startsGroup(start)).assertTrue();
+      expect(startsGroup(start + 299999, start)).assertFalse();
+      expect(startsGroup(start + 300000, start)).assertTrue();
+      expect(startsGroup(start - 1, start)).assertTrue();
+      const midnight = new Date(2026, 11, 21).getTime();
+      expect(startsGroup(midnight, midnight - 1)).assertTrue();
+    });
+    it('groupMarksFollowTheVisibleWindowWhenOlderTurnsAreLoaded', 0, () => {
+      const book = new ConversationBook();
+      const start = new Date(2026, 11, 20, 13).getTime();
+      for (let n = 0; n < 25; n++) book.append(new ChatTurn('问', '答', start + n * 1000));
+      expect(book.timeMarks.length).assertEqual(1);
+      expect(book.timeMarks[0]).assertEqual(start + 1000);
+      book.limit = 48;
+      expect(book.timeMarks[0]).assertEqual(start);
+      const pending = start + 324000;
+      expect(startsGroup(pending, book.active?.last())).assertTrue();
+      book.append(new ChatTurn('过一会儿', '好', pending));
+      expect(book.timeMarks.length).assertEqual(2);
+      expect(book.timeMarks[1]).assertEqual(pending);
+    });
     it('aRepeatedAnswerCannotAppendToAnOrdinaryFollowup', 0, () => {
       const reply = '今天吃的面这么香呀，你今天是在哪家店买的？';
       const turns = [new ChatTurn('面好香！', reply, 1)];

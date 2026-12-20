@@ -18,6 +18,7 @@ export class ChatViewModel {
   }
   @Trace draft: string = '';
   @Trace pending: string = '';
+  @Trace pendingAt: number = 0;
   @Trace failure: string = '';
   @Trace waiting: boolean = false;
   @Trace saving: boolean = false;
@@ -132,6 +133,7 @@ export class ChatViewModel {
       this.today();
       this.draft = draft;
     }
+    this.pendingAt = Date.now();
     this.pending = this.draft.trim();
     if (/^(请|晴空[，, ]*)?(恢复原样|恢复默认|关掉氛围|关闭特效|不要特效|跟随天气|换回实况)[。！!吧]*$/.test(this.pending)) {
       this.atmosphere.dismiss();
@@ -150,7 +152,7 @@ export class ChatViewModel {
       const ticket = this.atmosphere.beginTurn(text);
       const result = await this.service.chat(chatPayload(this.turns, text), this.config, this.atmosphere.automatic);
       if (token !== this.generation) return;
-      const turn = new ChatTurn(text, listeningReply(text, result.reply), Date.now());
+      const turn = new ChatTurn(text, listeningReply(text, result.reply), this.pendingAt);
       ensureFreshReply(this.turns, text, turn.answer);
       const thread = this.book.append(turn);
       const delta = adjustment(text);
@@ -158,6 +160,7 @@ export class ChatViewModel {
       const effect = this.atmosphere.respond(ticket, text, result.uiEffect, result.ambient, Date.now(), result.support);
       this.paperEffect = continuingPaper || (!result.ambient && /日记|编辑器|稿纸|纸张/.test(text)) ? effect : undefined;
       this.pending = '';
+      this.pendingAt = 0;
       this.waiting = false;
       if (this.keep && this.storageReady) {
         this.saving = true;
@@ -184,6 +187,7 @@ export class ChatViewModel {
     this.service.cancel();
     if (this.pending) this.draft = this.pending;
     this.pending = '';
+    this.pendingAt = 0;
     this.failure = '';
     this.waiting = false;
   }

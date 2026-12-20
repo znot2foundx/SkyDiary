@@ -1,11 +1,25 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { Atmosphere, LIGHT_RAIN, STARRY_SKY, SUNSHINE, RESET, MIST, SNOWFALL, THUNDERSTORM,
-  adjustment, sceneForEffect, feelingScene, requestedAccent, detailChange, editReply } from '../main/ets/model/Atmosphere';
+  adjustment, sceneForEffect, feelingScene, requestedAccent, detailChange, editReply, bubbleMotif } from '../main/ets/model/Atmosphere';
 import { readChatResponse, ChatTurn } from '../main/ets/model/Chat';
 import { AtmosphereViewModel } from '../main/ets/viewmodel/AtmosphereViewModel';
 
 export default function atmosphereTest() {
   describe('Atmosphere', () => {
+    it('oneForegroundMotifPrefersSmallAccentsAndRespectsSubtleScenes', 0, () => {
+      const effect = new Atmosphere('celebration', 15, 1, 'fireworks', 0, 0.7, 'music_notes');
+      expect(bubbleMotif(effect)).assertEqual('music_notes');
+      effect.accent = 'hearts';
+      expect(bubbleMotif(effect)).assertEqual('hearts');
+      effect.intensity = 0.25;
+      expect(bubbleMotif(effect)).assertEqual('');
+      effect.intensity = 1;
+      effect.density = 0.15;
+      expect(bubbleMotif(effect)).assertEqual('');
+      expect(bubbleMotif(new Atmosphere('blossom'))).assertEqual('blossom');
+      expect(bubbleMotif(new Atmosphere('rainbow'))).assertEqual('');
+      expect(bubbleMotif()).assertEqual('');
+    });
     it('twoMotifsCanBeIndividuallyRemovedAndEditedWithoutLosingTheScene', 0, () => {
       const vm = new AtmosphereViewModel();
       const art = new Atmosphere('celebration', 15, 1, 'music_notes', 0.28, 0.78, 'fireworks', 1.25);

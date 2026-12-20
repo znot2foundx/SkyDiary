@@ -1,13 +1,14 @@
 import { Landscape } from '../model/Landscape';
 import { ConversationDirectory } from '../components/ConversationDirectory';
 import { ChatBubble } from '../components/ChatBubble';
+import { ChatStamp } from '../components/ChatStamp';
 import { HistoryChoice } from '../components/HistoryChoice';
 import { AtmosphereLayer } from '../components/AtmosphereLayer';
 import { IconButton, TopBar } from '../components/Common';
 import { Theme } from '../constants/Theme';
 import { ChatTurn, MAX_INPUT } from '../model/Chat';
 import { WritingArgs, WritingSource } from '../model/Writing';
-import { clockText, dayKey } from '../utils/Calendar';
+import { startsGroup } from '../model/Conversation';
 import { ChatViewModel } from '../viewmodel/ChatViewModel';
 
 @ComponentV2
@@ -101,13 +102,11 @@ export struct TreeHolePage {
   }
 
   @Builder
-  bubble(text: string, mine: boolean) {
-    ChatBubble({ vm: this.vm.atmosphere, text: text, mine: mine })
-  }
-
-  @Builder
   pendingMessage() {
-    this.bubble(this.vm.pending, true)
+    if (startsGroup(this.vm.pendingAt, this.vm.book.active?.last())) {
+      ChatStamp({ time: this.vm.pendingAt, reduced: this.vm.atmosphere.reduced })
+    }
+    ChatBubble({ vm: this.vm.atmosphere, text: this.vm.pending, mine: true })
     if (this.vm.waiting) {
       Row({ space: 8 }) {
         LoadingProgress().width(19).height(19).color(Theme.accent)
@@ -143,8 +142,11 @@ export struct TreeHolePage {
         Button(this.source.diaryId && this.source.editorIndex < 0 ? '晴空回信' : '润色').fontSize(13).height(35).fontColor(Theme.accent)
           .backgroundColor(Theme.white).onClick(() => this.writing(this.source.diaryId && this.source.editorIndex < 0 ? 'letter' : 'polish'))
       }
-      if (this.vm.turns.length > 0) {
+      if (this.vm.turns.length > 0 || this.vm.pending) {
         Button('整理成草稿').fontSize(13).height(35).fontColor(Theme.ink).backgroundColor(Theme.sand)
+          .enabled(this.vm.turns.length > 0)
+          .opacity(this.vm.turns.length ? 1 : 0.85)
+          .animation({ duration: this.vm.atmosphere.reduced ? 0 : 320 })
           .onClick(() => this.writing('draft'))
       }
     }.enabled(!this.vm.waiting && !this.vm.saving)
@@ -153,7 +155,7 @@ export struct TreeHolePage {
   @Builder
   composer() {
     Column({ space: 8 }) {
-      if (this.source.body.trim() || this.vm.turns.length > 0) {
+      if (this.source.body.trim() || this.vm.turns.length > 0 || this.vm.pending) {
         this.writingActions()
       }
       Text(this.vm.receiver ? '仅聊天发给 ' + this.vm.receiver : '普通聊天只发送对话给相连电脑，不附日记。')
@@ -223,15 +225,18 @@ export struct TreeHolePage {
                 }
                 ForEach(this.vm.book.visible, (turn: ChatTurn) => {
                   Column({ space: 14 }) {
-                    Text(dayKey(new Date(turn.time)).slice(5) + '   ' + clockText(turn.time))
-                      .fontColor(Theme.soft).fontSize(12).padding({ left: 10, right: 10, top: 3, bottom: 3 })
-                      .backgroundColor('#DBFFFFFF').borderRadius(12)
-                    this.bubble(turn.question, true)
-                    this.bubble(turn.answer, false)
+                    if (this.vm.book.timeMarks.includes(turn.time)) {
+                      ChatStamp({ time: turn.time, reduced: this.vm.atmosphere.reduced })
+                    }
+                    ChatBubble({ vm: this.vm.atmosphere, text: turn.question, mine: true })
+                    ChatBubble({ vm: this.vm.atmosphere, text: turn.answer, mine: false,
+                      latest: this.shown && this.active && !this.vm.pending && this.vm.book.active?.last() === turn.time })
                   }.width('100%')
                 }, (turn: ChatTurn) => this.vm.book.current + '-' + turn.time.toString())
                 if (this.vm.pending) {
-                  this.pendingMessage()
+                  Column({ space: 14 }) {
+                    this.pendingMessage()
+                  }.width('100%')
                 }
               }.width('100%').padding({ left: 18, right: 18, top: 8, bottom: 12 })
               .onSizeChange(() => {

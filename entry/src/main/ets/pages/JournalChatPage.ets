@@ -1,6 +1,6 @@
 import { Landscape } from '../model/Landscape';
 import { ConversationDirectory } from '../components/ConversationDirectory';
-import { clockText, dayKey } from '../utils/Calendar';
+import { ChatStamp } from '../components/ChatStamp';
 import { TopBar } from '../components/Common';
 import { AtmosphereLayer } from '../components/AtmosphereLayer';
 import { ChatBubble } from '../components/ChatBubble';
@@ -32,6 +32,13 @@ export struct JournalChatPage {
   @Local shown: boolean = true;
   @Local expanded: boolean = false;
   private scroll: Scroller = new Scroller();
+
+  @Monitor('vm.pendingAt')
+  private closeCancelledPassage(): void {
+    if (!this.vm.pendingAt && this.showPassage && !this.vm.turns.some((turn: ChatTurn) => turn.time === this.showPassage)) {
+      this.showPassage = 0;
+    }
+  }
 
   aboutToAppear(): void {
     const owner = this.source.diaryId ? 'diary-' + this.source.diaryId : this.source.draftKey;
@@ -182,6 +189,13 @@ export struct JournalChatPage {
   }
 
   @Builder
+  passage(time: number, excerpt: string) {
+    ChatStamp({ time: time, excerpt: excerpt, expanded: this.showPassage === time,
+      reduced: this.chat.atmosphere.reduced,
+      toggle: () => this.showPassage = this.showPassage === time ? 0 : time })
+  }
+
+  @Builder
   conversation() {
     Scroll(this.scroll) {
       Column({ space: 13 }) {
@@ -192,27 +206,25 @@ export struct JournalChatPage {
         ForEach(this.vm.book.visible, (turn: ChatTurn) => {
           Column({ space: 10 }) {
             if (turn.excerpt) {
-              Column({ space: 4 }) {
-                Text(dayKey(new Date(turn.time)).slice(5) + '  ' + clockText(turn.time) + '  ·  ' +
-                  (this.showPassage === turn.time ? '收起片段' : '查看当时的片段'))
-                  .fontSize(12).fontColor(Theme.accent)
-                if (this.showPassage === turn.time) {
-                  Text(turn.excerpt).fontSize(14).fontColor(Theme.ink).lineHeight(22)
-                }
-              }.padding({ top: 6, bottom: 6, left: 12, right: 12 }).borderRadius(15).backgroundColor('#EDFFFFFF')
-              .onClick(() => this.showPassage = this.showPassage === turn.time ? 0 : turn.time)
+              this.passage(turn.time, turn.excerpt)
             }
             ChatBubble({ text: turn.question, mine: true, vm: this.chat.atmosphere })
-            ChatBubble({ text: turn.answer, mine: false, vm: this.chat.atmosphere })
+            ChatBubble({ text: turn.answer, mine: false, vm: this.chat.atmosphere,
+              latest: this.shown && this.active && !this.vm.pending && this.vm.book.active?.last() === turn.time })
           }.width('100%')
         }, (turn: ChatTurn) => this.vm.book.current + '-' + turn.time.toString())
         if (!this.vm.snapshot && !this.vm.book.otherModel && !this.vm.loading) {
           this.invitation()
         }
         if (this.vm.pending) {
-          ChatBubble({ text: this.vm.pending, mine: true, vm: this.chat.atmosphere })
-          Text('晴空正在读…').fontSize(14).fontColor(Theme.soft).backgroundColor(Theme.white)
-            .padding(10).borderRadius(14).alignSelf(ItemAlign.Start)
+          Column({ space: 10 }) {
+            if (this.vm.pendingExcerpt) {
+              this.passage(this.vm.pendingAt, this.vm.pendingExcerpt)
+            }
+            ChatBubble({ text: this.vm.pending, mine: true, vm: this.chat.atmosphere })
+            Text('晴空正在读…').fontSize(14).fontColor(Theme.soft).backgroundColor(Theme.white)
+              .padding(10).borderRadius(14).alignSelf(ItemAlign.Start)
+          }.width('100%')
         }
       }.width('100%').padding({ left: 17, right: 17, top: 12, bottom: 8 })
       .onSizeChange(() => {
@@ -298,8 +310,12 @@ export struct JournalChatPage {
           }
           Stack({ alignContent: Alignment.BottomEnd }) {
             if (!this.compact) {
-              Image(this.writer).width(205).height(136).objectFit(ImageFit.Contain)
-                .id('shoreWriter').hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+              ForEach([this.writer], (outfit: Resource) => {
+                Image(outfit).width(205).height(136).objectFit(ImageFit.Contain)
+                  .id('shoreWriter').hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+                  .transition(TransitionEffect.OPACITY.animation({
+                    duration: this.chat.atmosphere.reduced || !this.active ? 0 : 560, curve: Curve.EaseInOut }))
+              }, (outfit: Resource) => outfit.id.toString())
             }
             if (!this.directoryOpen) {
               this.conversation()

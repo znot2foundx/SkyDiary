@@ -1,6 +1,12 @@
 import { ChatTurn } from './Chat';
 import { dayKey } from '../utils/Calendar';
 
+// Use the send time for both the pending row and its archived counterpart.
+export function startsGroup(time: number, previous?: number): boolean {
+  return previous === undefined || time < previous || time - previous >= 5 * 60000 ||
+    dayKey(new Date(time)) !== dayKey(new Date(previous));
+}
+
 export class Conversation {
   id: string;
   day: string;
@@ -47,6 +53,13 @@ export class ConversationBook {
   @Computed
   get visible(): ChatTurn[] {
     return this.turns.slice(-this.limit);
+  }
+
+  @Computed
+  get timeMarks(): number[] {
+    const rows = this.visible;
+    return rows.filter((turn: ChatTurn, index: number) => startsGroup(turn.time, rows[index - 1]?.time))
+      .map((turn: ChatTurn) => turn.time);
   }
 
   @Computed
