@@ -1,7 +1,8 @@
 import { ChatTurn } from './Chat';
-import { adjustment, explicitScene, pacing } from './Atmosphere';
+import { adjustment, detailChange, explicitScene, pacing } from './Atmosphere';
 
 export const MAX_SOURCE: number = 1200;
+export const MAX_LETTER_NOTE: number = 300;
 export const MAX_QUESTION: number = 300;
 export const MAX_BODY: number = 10000;
 
@@ -66,7 +67,7 @@ export function storyRows(turns: ChatTurn[]): number[] {
   let used = 0;
   for (let i = turns.length - 1; i >= 0; i--) {
     const text = turns[i].question.trim();
-    if (adjustment(text) || pacing(text) || explicitScene(text) ||
+    if (adjustment(text) || detailChange(text) || pacing(text) || explicitScene(text) ||
       /^(?:嗯+|好[呀的啊]?|行|可以|谢谢|你好|我想说说话，请先听我讲|想和你分享今天的一件小事|今天的日记，可以从哪里写起)[。！!？?]*$/.test(text)) continue;
     const length = text.length + (rows.length ? 1 : 0);
     if (used + length > MAX_SOURCE) break;
@@ -107,17 +108,35 @@ export interface WritingRequest {
   consent: boolean;
   source: string;
   question?: string;
+  note?: string;
   revision?: boolean;
 }
 
+// Never silently resend private material or pad a short response with stock text.
+export function checkLetter(text: string, source: string, note: string): string {
+  const cleaned = text.trim().replace(/\n+\s*[—\-]*\s*晴空[。！]?\s*$/, '').trim()
+    .replace(/[^。！？\n]*(?:我们(?:第一次|上次)(?:聊天|见面)|还记得你上次|上次你跟我说|我仿佛看见你|我猜你一定)[^。！？\n]*[。！？]?/g, '')
+    .replace(/\n{3,}/g, '\n\n').trim();
+  const minimum = (source.trim().length + note.trim().length < 40) ? 85 : 120;
+  if (cleaned.replace(/\s/g, '').length < minimum) {
+    throw new Error('这次的回信太短，已保留你的文字。可以再试一次。');
+  }
+  return cleaned;
+}
+
 // 只有预览页的本次发送按钮可以建立请求。授权不会存入草稿或会话。
-export function writingPayload(scene: string, source: string, question: string, approved: boolean, revision: boolean = false): string {
+export function writingPayload(scene: string, source: string, question: string, approved: boolean, revision: boolean = false,
+  note: string = ''): string {
   if (!approved || !['polish', 'letter', 'excerpt', 'draft'].includes(scene)) {
     throw new Error('请确认本次分享');
   }
   if (!source.trim() || source.length > MAX_SOURCE) throw new Error('请选取 1 至 1200 字');
   const payload: WritingRequest = { version: 1, scene: scene, consent: true, source: source.trim() };
-  if (revision && scene !== 'excerpt') payload.revision = true;
+  if (revision && (scene === 'draft' || scene === 'polish')) payload.revision = true;
+  if (scene === 'letter') {
+    if (note.length > MAX_LETTER_NOTE) throw new Error('补充内容请控制在 300 字以内');
+    if (note.trim()) payload.note = note.trim();
+  }
   if (scene === 'excerpt') {
     if (!question.trim() || question.length > MAX_QUESTION) throw new Error('请写下想聊的问题');
     payload.question = question.trim();

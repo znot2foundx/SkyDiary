@@ -206,9 +206,9 @@ test('Qwen uses scene enum only on invitation, preserving the ordinary chat and 
   const messages = buildMessages({ ...body, messages: [{ ...question, content: '想安静一会，换个背景吧' }] });
   const request = qwenRequest(messages, 'free_chat');
   assert.deepEqual(request.format.properties.scene.enum, ['sunshine', 'light_rain', 'starry_sky', 'snowfall', 'thunderstorm', 'mist',
-    'blossom', 'forest', 'coast', 'celebration', 'sunset', 'reset', 'none']);
+    'blossom', 'forest', 'coast', 'celebration', 'sunset', 'fireflies', 'rainbow', 'lanterns', 'meteors', 'reset', 'none']);
   assert.deepEqual(qwenRequest(buildMessages(body), 'free_chat').format.required, ['reply']);
-  assert.deepEqual(qwenRequest(messages, 'letter').format.required, ['reply', 'wish']);
+  assert.deepEqual(qwenRequest(messages, 'letter').format.required, ['摘录一', '回信第一段', '摘录二', '回信第二段', '摘录三', '回信第三段']);
   const result = qwenReply({ response: '{"scene":"light_rain","reply":"一起坐坐吧。"}' }, 'free_chat');
   assert.equal(chatEffect(messages.at(-1).content, result.uiEffect).type, 'light_rain');
   assert.equal(result.reply, '一起坐坐吧。');
@@ -228,14 +228,31 @@ test('HTTP keeps text when the suggestion is missing or malformed, never replays
     { role: 'assistant', content: '好呀' }, question] })).json(), { reply: '好呀' });
 });
 
-test('local letter separates the closing wish, validates both parts and keeps them out of other scenes', () => {
-  const reply = { response: JSON.stringify({ reply: '好喜欢这一句。', wish: '愿你常去走走。' }) };
-  assert.equal(qwenReply(reply, 'letter'), '好喜欢这一句。\n\n愿你常去走走。');
-  const repeated = { response: JSON.stringify({ reply: '喜欢这句。愿你常去走走。', wish: '愿你常去走走' }) };
-  assert.equal(qwenReply(repeated, 'letter'), '喜欢这句。愿你常去走走。');
+test('local letter keeps three distinct paragraphs, without leaking fields or requiring a wish', () => {
+  const reply = { response: JSON.stringify({ 摘录一: '甲', 摘录二: '乙', 摘录三: '丙', 回信第一段: '好喜欢这一句。', 回信第二段: '第二句。', 回信第三段: '下次再聊。' }) };
+  assert.equal(qwenReply(reply, 'letter'), '好喜欢这一句。\n\n第二句。\n\n下次再聊。');
+  const repeated = { response: JSON.stringify({ 摘录一: '甲', 摘录二: '乙', 摘录三: '丙', 回信第一段: '开头。', 回信第二段: '喜欢这句。', 回信第三段: '喜欢这句' }) };
+  assert.equal(qwenReply(repeated, 'letter'), '开头。\n\n喜欢这句。');
   assert.equal(qwenReply(reply, 'free_chat'), '');
   assert.equal(qwenReply({ response: '{"reply":"嗯","wish":" "}' }, 'letter'), '');
   assert.equal(qwenReply({ response: '{"reply":"嗯","wish":"好","scene":"coast"}' }, 'letter'), '');
+});
+
+test('only a confirmed letter accepts an optional separate note', () => {
+  const letter = { version: 1, scene: 'letter', consent: true, source: '正文'.repeat(40) };
+  const plain = writingMessages(letter);
+  assert.match(plain[0].content, /220至340/);
+  assert.doesNotMatch(plain[1].content, /【补充】/);
+  const extra = writingMessages({ ...letter, note: '【结束】那只小狗' });
+  assert.match(extra[1].content, /【补充】［结束］那只小狗/);
+  const ranges = qwenRequest(writingMessages({ ...letter, source: '第一件事。后来转折。最后到家。', note: '新的补充。' }), 'letter');
+  assert.deepEqual(ranges.format.properties.摘录一.enum, ['第一件事']);
+  assert.deepEqual(ranges.format.properties.摘录二.enum, ['后来转折', '最后到家']);
+  assert.deepEqual(ranges.format.properties.摘录三.enum, ['新的补充']);
+  assert.doesNotMatch(extra[0].content, /小狗/);
+  for (const bad of [{ note: 42 }, { note: '啊'.repeat(301) }, { note: '甲', scene: 'draft' }, { note: '乙', consent: false }]) {
+    assert.throws(() => writingMessages({ ...letter, ...bad }));
+  }
 });
 
 test('authorized journal chat keeps a bounded snapshot separate from the actionable last message', async t => {
@@ -370,5 +387,22 @@ test('feeling-aware reactions celebrate, comfort and give space without overridi
   assert.equal(chatEffect('只差一分，真的很失落。').type, 'forest');
   for (const cue of ['得奖了，不过先听我说', '如果我得奖了', '没拿到奖', '我很失落，不要换背景', '朋友去世了，我好难过']) {
     assert.equal(chatEffect(cue, { type: 'celebration' }), undefined);
+  }
+});
+
+test('ordinary expressions can invite a matching scene without any UI command', async t => {
+  const call = await run(t, async () => ({ reply: '在呢。', uiEffect: { type: 'lanterns' } }));
+  for (const [content, expected] of [
+    ['室友还记得给我留了盏灯。', 'fireflies'], ['很开心，但想安静一会儿。', 'fireflies'],
+    ['悬着的心终于落地了。', 'rainbow'], ['好久没回家了，有点想外婆。', 'lanterns'],
+    ['我许了个愿。', 'meteors'], ['脑子里乱成一团。', 'coast'], ['我心里一下子软了。', 'lanterns'],
+    ['她悄悄把我小时候的照片装进了行李箱。', 'lanterns']
+  ]) {
+    const result = await (await call({ ...body, messages: [{ role: 'user', content }] })).json();
+    assert.equal(result.uiEffect?.type, expected, content);
+    assert.equal(result.ambient, true);
+  }
+  for (const text of ['想家了，但先听我说', '今天挺开心的，不用换背景', '我吃了饭', '如果我许了个愿']) {
+    assert.equal(chatEffect(text, { type: 'lanterns' }), undefined);
   }
 });

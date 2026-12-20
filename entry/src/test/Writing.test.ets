@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { ChatTurn, chatPayload } from '../main/ets/model/Chat';
-import { appendText, draftFromText, fromSelection, writingPayload, storyRows, reviewChange } from '../main/ets/model/Writing';
+import { appendText, draftFromText, fromSelection, writingPayload, storyRows, reviewChange, checkLetter } from '../main/ets/model/Writing';
 
 export default function writingTest() {
   describe('Writing', () => {
@@ -31,7 +31,28 @@ export default function writingTest() {
       const items = ['终于通过四级啦', '带我去海边，保持30秒。', '让海浪慢一点。', '好呀', '再淡一点', '我想告诉妈妈'];
       const turns = items.map((q: string, i: number) => new ChatTurn(q, '不分享晴空的话', i));
       expect(fromSelection(turns, storyRows(turns))).assertEqual('终于通过四级啦\n我想告诉妈妈');
-      expect(writingPayload('letter', '这篇', '', true, true).includes('"revision":true')).assertTrue();
+      expect(writingPayload('letter', '这篇', '', true, true).includes('revision')).assertFalse();
+      expect(writingPayload('polish', '这篇', '', true, true).includes('revision')).assertTrue();
+    });
+    it('letterNoteIsOptionalSeparateAndOnlyUsedOnConsent', 0, () => {
+      const note = '请聊聊小狗';
+      expect(writingPayload('letter', '正文', '', true, false, '  ')).assertEqual(writingPayload('letter', '正文', '', true));
+      expect(writingPayload('letter', '正文', '', true, false, note)).assertEqual(
+        '{"version":1,"scene":"letter","consent":true,"source":"正文","note":"请聊聊小狗"}');
+      expect(writingPayload('polish', '正文', '', true, false, note).includes(note)).assertFalse();
+      expect(writingPayload('letter', '文'.repeat(1200), '', true, false, '字'.repeat(300)).includes('note')).assertTrue();
+      let errors = 0;
+      try { writingPayload('letter', '正文', '', false, false, note); } catch { errors++; }
+      try { writingPayload('letter', '正文', '', true, false, '字'.repeat(301)); } catch { errors++; }
+      expect(errors).assertEqual(2);
+    });
+    it('letterDoesNotAcceptTinyOrWhitespacePaddedReplies', 0, () => {
+      let errors = 0;
+      try { checkLetter('嗯' + ' '.repeat(150), '短篇', ''); } catch { errors++; }
+      try { checkLetter('句'.repeat(100), '一页'.repeat(24), ''); } catch { errors++; }
+      expect(errors).assertEqual(2);
+      expect(checkLetter('句'.repeat(130) + '\n晴空', '原文', '补充').length).assertEqual(130);
+      expect(checkLetter('这是我们上次见面的事。' + '句'.repeat(130), '原文', '').includes('上次见面')).assertFalse();
     });
     it('reviewFlagsChangesOfIntentNumbersAndNegation', 0, () => {
       expect(reviewChange('我想告诉妈妈', '我告诉妈妈').includes('打算')).assertTrue();

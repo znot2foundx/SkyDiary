@@ -54,7 +54,7 @@ if (!$relay) {
 if ($relay.service -ne 'sky-diary' -or $relay.model -ne $Model) {
   throw 'A different service or model is already using port 18763.'
 }
-if ($relay.writingVersion -ne 2 -or $relay.atmosphereVersion -ne 4) {
+if ($relay.writingVersion -ne 3 -or $relay.atmosphereVersion -ne 5) {
   throw 'Older Sky Diary service detected. Run tools/stop-chat.ps1, then start-chat.ps1 again.'
 }
 $pattern = [regex]::Escape($Device) + '\s+tcp:18763\s+tcp:18763\s+\[Reverse\]'

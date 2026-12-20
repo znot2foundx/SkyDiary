@@ -2,7 +2,7 @@ import { TopBar } from '../components/Common';
 import { Theme } from '../constants/Theme';
 import { ChatTurn } from '../model/Chat';
 import { EditorArgs } from '../model/Diary';
-import { Draft, WritingArgs, MAX_SOURCE, draftFromText, fromSelection, storyRows, reviewChange } from '../model/Writing';
+import { Draft, WritingArgs, MAX_SOURCE, MAX_LETTER_NOTE, draftFromText, fromSelection, storyRows, reviewChange } from '../model/Writing';
 import { dayKey } from '../utils/Calendar';
 import { notice } from '../utils/Notice';
 import { WritingViewModel } from '../viewmodel/WritingViewModel';
@@ -22,6 +22,7 @@ export struct WritingPage {
   @Local vm: WritingViewModel = new WritingViewModel();
   @Local selected: number[] = [];
   @Local material: string = '';
+  @Local note: string = '';
   @Local preview: boolean = false;
   @Local revision: boolean = false;
   @Local saving: boolean = false;
@@ -45,7 +46,8 @@ export struct WritingPage {
 
   @Computed
   get ready(): boolean {
-    return (this.sharing || this.args.scene === 'draft') && !!this.material.trim() && this.material.length <= MAX_SOURCE;
+    return (this.sharing || this.args.scene === 'draft') && !!this.material.trim() &&
+      this.material.length <= MAX_SOURCE && this.note.length <= MAX_LETTER_NOTE;
   }
 
   @Computed
@@ -81,7 +83,7 @@ export struct WritingPage {
       notice(this.getUIContext(), '接收方已改变，请重新打开预览');
       return;
     }
-    await this.vm.submit(this.args.scene, this.material, '', this.recipient, this.revision);
+    await this.vm.submit(this.args.scene, this.material, '', this.recipient, this.revision, this.note);
     this.scroller.scrollEdge(Edge.Top);
   }
 
@@ -187,7 +189,7 @@ export struct WritingPage {
         Text('已禁止分享日记内容。若要使用，请在“我的 → 数据与隐私”中开启。')
           .fontColor(Theme.red).fontSize(14).lineHeight(23)
       } else {
-        Text('确认后，只将下方文字' +
+        Text('确认后，只将' + (this.args.scene === 'letter' ? '下方日记和补充内容' : '下方文字') +
           '发送给' + (this.chat.receiver || '相连电脑上的本地 AI') + '。不会写入树洞聊天记录。')
           .fontColor(Theme.soft).fontSize(14).lineHeight(23)
       }
@@ -206,20 +208,38 @@ export struct WritingPage {
       }
     }.width('100%').height(30)
     TextArea({ text: this.material, placeholder: '在这里留下想分享的片段' })
-      .id('sourcePreview').padding(16).constraintSize({ minHeight: 124, maxHeight: 240 })
+      .id('sourcePreview').padding(16).constraintSize({ minHeight: 124, maxHeight: this.args.scene === 'letter' ? 202 : 240 })
       .lineHeight(26).fontSize(16).fontColor(Theme.ink).backgroundColor(Theme.white).borderRadius(18)
       .onChange((value: string) => this.material = value)
     Text(this.material.length > MAX_SOURCE ? '超出 1200 字，请删减到想分享的片段。' :
       '这里的修改不会改变原文。').fontSize(13).fontColor(this.material.length > MAX_SOURCE ? Theme.red : Theme.soft)
-    Row({ space: 12 }) {
-      Column({ space: 3 }) {
-        Text(this.args.scene === 'letter' ? '多写几句' : '换个写法').fontSize(15).fontColor(Theme.ink)
-        Text(this.args.scene === 'letter' ? '围绕一个细节，写一封更长的信。' : '打散原来的句式，重新组织段落。')
-          .fontSize(13).lineHeight(19).fontColor(Theme.soft)
-      }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-      Toggle({ type: ToggleType.Switch, isOn: this.revision }).selectedColor(Theme.accent)
-        .onChange((value: boolean) => this.revision = value)
-    }.width('100%').padding(14).backgroundColor(Theme.white).borderRadius(18)
+    if (this.args.scene === 'letter') {
+      Column({ space: 9 }) {
+        Row({ space: 8 }) {
+          Text('还想告诉晴空').fontSize(16).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
+          Text('选填').fontSize(12).fontColor(Theme.accent).padding({ left: 8, right: 8, top: 3, bottom: 3 })
+            .backgroundColor(Theme.mint).borderRadius(10)
+          Blank()
+          Text(this.note.length + ' / ' + MAX_LETTER_NOTE).fontSize(13)
+            .fontColor(this.note.length > MAX_LETTER_NOTE ? Theme.red : Theme.soft)
+        }.width('100%')
+        TextArea({ text: this.note, placeholder: '后来又发生了什么？也可以说说你最想聊的那一处。' })
+          .id('letterNote').padding(15).constraintSize({ minHeight: 98, maxHeight: 152 })
+          .fontSize(15).lineHeight(24).fontColor(Theme.ink).placeholderColor(Theme.soft)
+          .backgroundColor(Theme.white).borderRadius(18).onChange((value: string) => this.note = value)
+        Text(this.note.length > MAX_LETTER_NOTE ? '补充内容请删减至 300 字以内。' : '只用于这封回信，不会加进日记正文。')
+          .fontSize(13).fontColor(this.note.length > MAX_LETTER_NOTE ? Theme.red : Theme.soft)
+      }.width('100%').alignItems(HorizontalAlign.Start)
+    } else {
+      Row({ space: 12 }) {
+        Column({ space: 3 }) {
+          Text('换个写法').fontSize(15).fontColor(Theme.ink)
+          Text('打散原来的句式，重新组织段落。').fontSize(13).lineHeight(19).fontColor(Theme.soft)
+        }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+        Toggle({ type: ToggleType.Switch, isOn: this.revision }).selectedColor(Theme.accent)
+          .onChange((value: boolean) => this.revision = value)
+      }.width('100%').padding(14).backgroundColor(Theme.white).borderRadius(18)
+    }
   }
 
   @Builder
@@ -248,6 +268,10 @@ export struct WritingPage {
     }
     Text('本次分享').fontSize(15).fontColor(Theme.accent).fontWeight(FontWeight.Medium)
     Text(this.material).fontSize(15).lineHeight(25).fontColor(Theme.soft).copyOption(CopyOptions.InApp)
+    if (this.args.scene === 'letter' && this.note.trim()) {
+      Text('给晴空的补充').fontSize(15).fontColor(Theme.accent).fontWeight(FontWeight.Medium)
+      Text(this.note.trim()).fontSize(15).lineHeight(25).fontColor(Theme.soft)
+    }
     if (this.args.scene !== 'letter' &&
       (this.args.scene === 'draft' ? this.generated.content : this.vm.result).replace(/[，。！？、\s]/g, '') ===
         this.material.replace(/[，。！？、\s]/g, '')) {

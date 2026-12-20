@@ -14,7 +14,7 @@ require.extensions['.ets'] = (mod, file) => {
 };
 const { completionBody, completionResult } = load('./Provider.ets');
 const { chatPayload, journalPayload, ChatTurn } = load('./Chat.ets');
-const { writingPayload } = load('./Writing.ets');
+const { writingPayload, checkLetter } = load('./Writing.ets');
 const { pacing, adjustment } = load('./Atmosphere.ets');
 const model = 'deepseek-flash';
 const journal = '今天我收到了学校合唱团的录取通知！';
@@ -27,16 +27,21 @@ const inputs = [
   ['追问', '还记得我加入了什么吗？', 'none', journal],
   ['换景', '想看看海边，保持30秒。', 'coast'],
   ['微调', '让海浪慢一点。', 'slower'],
+  ['静喜', '室友还记得给我留了盏灯，回来的时候心里一暖。', 'fireflies'],
+  ['释然', '悬着的心终于落地了，答辩结束，能睡个好觉了。', 'rainbow'],
+  ['思念', '好久没回家了，有点想外婆。', 'lanterns'],
+  ['期待', '我许了个愿，好期待明天第一次上台。', 'meteors'],
   ['回信', '准备了三个月，今天终于通过四级了。看到成绩后我最想告诉妈妈。', 'none'],
-  ['长信', '散步路过小书店，发现上次想买的那本书还在。翻了几页又放回去了，我想等发工资再来。', 'none']
+  ['补充', '散步路过小书店，发现上次想买的那本书还在。翻了几页又放回去了，我想等发工资再来。', 'none']
 ];
 async function run(key) {
   if (!key || !/^sk-[a-zA-Z0-9_-]+$/.test(key)) throw Error('missing key');
   let last;
   for (const [name, text, expected, excerpt] of inputs) {
-    const writing = ['回信','长信'].includes(name);
+    const writing = ['回信','补充'].includes(name);
+    const note = name === '补充' ? '后来店主说，可以先帮我留一个星期。' : '';
     const history = ['追问','微调'].includes(name) ? [last] : [];
-    const payload = writing ? writingPayload('letter', text, '', true, name === '长信') :
+    const payload = writing ? writingPayload('letter', text, '', true, false, note) :
       (excerpt ? journalPayload(history, text, excerpt, true) : chatPayload(history, text));
     const body = completionBody(model, payload, writing, true);
     const response = await fetch('https://api.deepseek.com/v1/chat/completions', {
@@ -50,6 +55,7 @@ async function run(key) {
     }
     const raw = await response.text();
     const result = completionResult(raw, writing, text, history[0]?.answer);
+    if (writing) checkLetter(result.reply, text, note);
     last = new ChatTurn(text, result.reply, Date.now());
     const actual = result.uiEffect?.type || pacing(text) || (adjustment(text) ? 'adjust' : 'none');
     const ok = actual === expected && (name !== '追问' || result.reply.includes('合唱团')) &&

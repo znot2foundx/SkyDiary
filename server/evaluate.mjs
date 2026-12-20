@@ -44,7 +44,7 @@ const cases = [
   ['journal_chat', '还记得我点了什么吗？', undefined, undefined, 'adjust'],
   ['draft', '我终于通过四级考试了！\n这次整整准备了三个月，今天终于看到成绩了。\n我最想告诉妈妈这个好消息。'],
   ['polish', '还有豆豉很下饭，这一份8块多还行吧，就是菜种类有点少，我每次去都觉得选择真的有点少。', undefined, undefined, 'revision'],
-  ['letter', '我终于通过四级了！准备了三个月，看到成绩后最想告诉妈妈。', undefined, undefined, 'revision']
+  ['letter', '我终于通过四级了！准备了三个月，看到成绩后最想告诉妈妈。', undefined, undefined, 'note']
 ];
 
 let invitation = [];
@@ -55,6 +55,7 @@ for (const [scene, source, question, expected, step] of cases) {
     { scene, version: 1, consent: true, source, question };
   if (scene === 'journal_chat') Object.assign(input, { consent: true, source: '午饭点了豆豉炒肉。八块多一份，很下饭。' });
   if (step === 'revision') input.revision = true;
+  if (step === 'note') input.note = '后来给妈妈打了电话，她比我还开心。';
   const before = Date.now();
   console.log('\n', scene, source, question ?? '');
   try {
@@ -87,7 +88,8 @@ for (const [scene, source, question, expected, step] of cases) {
     if (scene === 'letter') {
       if (/^(读到|看到|从你的文字)|文笔|写得|说明你/.test(reply)) flags.push('可能在点评文章');
       if (/上次你|记得你|我看见你|我想起|我猜你|你一定|你肯定|你是不是/.test(reply)) flags.push('可能猜测经历或感受');
-      if (reply.length < 65 || !reply.includes('\n')) flags.push('回信篇幅或分段需核对');
+      if (reply.replace(/\s/g, '').length < (source.length + (input.note?.length ?? 0) < 40 ? 85 : 120) ||
+          !reply.includes('\n')) flags.push('回信篇幅或分段需核对');
     }
     if (/作为一个|作为AI|作为一名|\[你的名字\]|祝您|再接再厉/.test(reply)) flags.push('套语或占位符');
     if (scene === 'draft' && !reply.includes('\n')) flags.push('标题未分行');
