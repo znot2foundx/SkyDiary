@@ -6,6 +6,38 @@ import { AtmosphereViewModel } from '../main/ets/viewmodel/AtmosphereViewModel';
 
 export default function atmosphereTest() {
   describe('Atmosphere', () => {
+    it('twoMotifsCanBeIndividuallyRemovedAndEditedWithoutLosingTheScene', 0, () => {
+      const vm = new AtmosphereViewModel();
+      const art = new Atmosphere('celebration', 15, 1, 'music_notes', 0.28, 0.78, 'fireworks', 1.25);
+      vm.respond(vm.beginTurn('一起开心'), '一起开心', art, true, 1200, 'joy');
+      expect(vm.tempo).assertEqual(1.25);
+      vm.respond(vm.beginTurn('再淡一点'), '再淡一点');
+      expect(vm.current?.secondary).assertEqual('fireworks');
+      vm.respond(vm.beginTurn('音符慢一点'), '音符慢一点');
+      expect(Math.abs(vm.tempo - 0.85) < 0.001).assertTrue();
+      vm.respond(vm.beginTurn('去掉烟花'), '去掉烟花');
+      expect(vm.current?.accent).assertEqual('music_notes');
+      expect(vm.current?.secondary).assertEqual('');
+      vm.respond(vm.beginTurn('加几个爱心'), '加几个爱心');
+      expect(vm.current?.accent).assertEqual('hearts');
+      expect(vm.current?.secondary).assertEqual('music_notes');
+      vm.respond(vm.beginTurn('收起爱心'), '收起爱心');
+      expect(vm.current?.accent).assertEqual('music_notes');
+      expect(vm.current?.secondary).assertEqual('');
+      expect(vm.current?.type).assertEqual('celebration');
+      vm.beginTurn('好的');
+      expect(vm.current === undefined).assertTrue();
+    });
+    it('secondaryAndSpeedMustBeValidatedBeforeRendering', 0, () => {
+      for (const bad of ['"secondary":"execute"', '"tempo":"slow"', '"tempo":null', '"secondary":{}']) {
+        expect(readChatResponse('{"reply":"收到","uiEffect":{"type":"coast",' + bad + '}}').uiEffect === undefined).assertTrue();
+      }
+      const art = readChatResponse('{"reply":"好","uiEffect":{"type":"sunset","accent":"hearts","secondary":"hearts","tempo":8}}');
+      expect(art.uiEffect?.secondary).assertEqual('');
+      expect(art.uiEffect?.tempo).assertEqual(1.45);
+      expect(editReply('加几个音符').length > 0).assertTrue();
+      expect(editReply('给我加几个音符，再聊聊我的歌。')).assertEqual('');
+    });
     it('localEditsAreShortAndNeverSwallowAnotherTopic', 0, () => {
       expect(editReply('泡泡慢一点')).assertEqual('嗯，让泡泡慢慢往上飘。');
       expect(editReply('再淡一点').length > 0).assertTrue();

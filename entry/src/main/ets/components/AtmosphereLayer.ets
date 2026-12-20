@@ -301,6 +301,7 @@ export struct LakeScene {
   @Require @Param scene: string;
   @Param sky: Landscape | undefined = undefined;
   @Param accent: string = '';
+  @Param secondary: string = '';
   @Param warmth: number = 0;
   @Param density: number = 0.65;
   @Param tempo: number = 1;
@@ -337,6 +338,11 @@ export struct LakeScene {
       }, (name: string) => name)
       Row().width('100%').height('100%').backgroundColor(this.warmth >= 0 ? '#FF9B46' : '#4775C9')
         .opacity(Math.abs(this.warmth) * 0.29).animation({ duration: this.reduced ? 0 : 680 })
+      if (this.secondary && this.animate) {
+        SkyLights({ kind: this.secondary, density: this.density * 0.72, tempo: this.tempo * 0.84,
+          still: this.reduced, distant: true })
+          .transition(TransitionEffect.OPACITY.animation({ duration: this.reduced ? 0 : 900 }))
+      }
       if (this.accent && this.animate) {
         SkyLights({ kind: this.accent, density: this.density, tempo: this.tempo, still: this.reduced })
           .transition(TransitionEffect.OPACITY.animation({ duration: this.reduced ? 0 : 600 }))
@@ -359,7 +365,8 @@ export struct AtmosphereLayer {
     if (this.always || this.vm.current) {
       LakeScene({ scene: sceneForEffect(this.vm.current?.type ?? '', this.live.scene), tempo: this.vm.tempo,
         sky: !this.vm.current || this.vm.current.type === 'live' ? this.live : undefined,
-        accent: this.vm.current?.accent ?? '', warmth: this.vm.current?.warmth ?? this.live.warmth, density: this.vm.current?.density ?? this.live.density,
+        accent: this.vm.current?.accent ?? '', secondary: this.vm.current?.secondary ?? '',
+        warmth: this.vm.current?.warmth ?? this.live.warmth, density: this.vm.current?.density ?? this.live.density,
         intensity: this.vm.current?.intensity ?? 1, animate: this.active, reduced: this.vm.reduced })
     }
   }

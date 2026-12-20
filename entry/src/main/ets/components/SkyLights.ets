@@ -1,4 +1,4 @@
-import { FIREFLIES, METEORS, RAINBOW, LANTERNS, PLANES, STARS, BURSTS, HEARTS, BUBBLES } from '../model/Atmosphere';
+import { FIREFLIES, METEORS, RAINBOW, LANTERNS, PLANES, STARS, BURSTS, HEARTS, BUBBLES, NOTES } from '../model/Atmosphere';
 
 // Paint the shapes once. Each depth layer moves separately in the compositor.
 // Coordinates are in vp, relative to the visible sky, shoreline and lake.
@@ -91,8 +91,8 @@ struct LightPlane {
   private lanterns(w: number, h: number): void {
     for (let i = 0; i < Math.round(6 * this.density); i++) {
       const n = i * 3 + this.depth;
-      const x = w * (0.058 + 0.89 * ((n * 39 + 3) % 97) / 97);
-      const y = h * (0.22 + 0.37 * ((n * 47 + 29) % 101) / 101);
+      const x = w * (i === 0 ? [0.055, 0.94, 0.09][this.depth] : 0.058 + 0.89 * ((n * 39 + 3) % 97) / 97);
+      const y = h * (i === 0 ? [0.49, 0.64, 0.77][this.depth] : 0.22 + 0.47 * ((n * 47 + 29) % 101) / 101);
       const s = (5 + this.depth * 3.6 + i % 4) * Math.min(1.4, w / 380);
       this.lantern(x, y, s, (n % 7 - 3) / 16);
       this.spark(x + s * 1.5, y - s * 1.8, 2.3);
@@ -204,7 +204,7 @@ struct LightPlane {
     const c = this.ctx;
     for (let i = 0; i < Math.ceil(6 * this.density); i++) {
       const n = 3 * i + this.depth;
-      const x = w * (0.07 + 0.86 * ((n * 37 + 6) % 97) / 97);
+      const x = w * (i === 0 ? [0.055, 0.94, 0.1][this.depth] : 0.07 + 0.86 * ((n * 37 + 6) % 97) / 97);
       const y = h * (0.32 + 0.61 * ((n * 53 + 24) % 91) / 91);
       const radius = 6 + (n * 17 % 11);
       this.glow(x, y, radius * 2.8, '#F3FFC145');
@@ -294,12 +294,53 @@ struct LightPlane {
     }
   }
 
+  // Keep one strand of notes near either bank, visible even in long chats.
+  private notes(w: number, h: number): void {
+    const c = this.ctx;
+    const palette = ['#F8725E', '#218B9D', '#A661AA', '#E68929'];
+    for (let i = 0; i < Math.ceil(this.density * 5); i++) {
+      const n = 3 * i + this.depth;
+      const x = w * (i === 0 ? [0.049, 0.946, 0.094][this.depth] : 0.09 + 0.8 * ((n * 59 + 11) % 97) / 97);
+      const y = h * (i === 0 ? [0.56, 0.71, 0.83][this.depth] : 0.4 + 0.52 * ((n * 31 + 12) % 67) / 67);
+      const size = 0.78 + 0.13 * this.depth + 0.07 * (i % 3);
+      c.save();
+      c.translate(x, y);
+      c.rotate((n % 5 - 2) * 0.16);
+      c.scale(size, size);
+      this.glow(0, 0, 22, '#8BFFECB0');
+      c.lineJoin = 'round';
+      c.lineCap = 'round';
+      for (let part = 0; part < 2; part++) {
+        const edge = part === 0;
+        c.fillStyle = edge ? '#FFF8E7' : palette[n % 4];
+        c.strokeStyle = edge ? '#FFF8E7' : palette[n % 4];
+        c.lineWidth = edge ? 5.2 : 2.5;
+        c.beginPath();
+        c.moveTo(-3, 8);
+        c.lineTo(-3, -9);
+        c.lineTo(10, -13);
+        c.lineTo(10, 4);
+        c.moveTo(-3, -6);
+        c.lineTo(10, -10);
+        c.stroke();
+        for (let j = 0; j < 2; j++) {
+          c.beginPath();
+          c.ellipse(-7 + 13 * j, 9 - 4 * j, edge ? 6.7 : 5.4, edge ? 5.1 : 3.8, -0.42, 0, Math.PI * 2);
+          c.fill();
+        }
+      }
+      this.spark(-12, -13, 3);
+      c.restore();
+    }
+  }
+
   private paint(): void {
     const w = this.ctx.width;
     const h = this.ctx.height;
     if (!w || !h) return;
     this.ctx.clearRect(0, 0, w, h);
-    if (this.floating) this.floaters(w, h);
+    if (this.kind === NOTES) this.notes(w, h);
+    else if (this.floating) this.floaters(w, h);
     if (this.kind === PLANES) this.plane(w, h);
     if (this.kind === STARS) this.medals(w, h);
     if (this.kind === BURSTS) this.fireworks(w, h);
@@ -311,7 +352,7 @@ struct LightPlane {
 
   @Computed
   get floating(): boolean {
-    return this.kind === HEARTS || this.kind === BUBBLES;
+    return this.kind === HEARTS || this.kind === BUBBLES || this.kind === NOTES;
   }
 
   @Computed
@@ -362,10 +403,11 @@ export struct SkyLights {
   @Require @Param density: number;
   @Require @Param tempo: number;
   @Require @Param still: boolean;
+  @Param distant: boolean = false;
 
   build() {
     Stack() {
-      ForEach(this.kind === RAINBOW ? [0] : [0, 1, 2], (depth: number) => {
+      ForEach(this.kind === RAINBOW ? [0] : (this.distant ? [0, 1] : [0, 1, 2]), (depth: number) => {
         LightPlane({ kind: this.kind, density: this.density, tempo: this.tempo, still: this.still, depth: depth })
           .transition(TransitionEffect.OPACITY.animation({ duration: this.still ? 0 : 500 }))
       }, (depth: number) => [this.kind, this.density, this.tempo, this.still, depth].join('-'))

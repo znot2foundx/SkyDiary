@@ -19,7 +19,8 @@ export const STARS: string = 'gold_stars';
 export const BURSTS: string = 'fireworks';
 export const HEARTS: string = 'hearts';
 export const BUBBLES: string = 'bubbles';
-const LIGHTS: string[] = ACCENTS.concat([PLANES, STARS, BURSTS, HEARTS, BUBBLES]);
+export const NOTES: string = 'music_notes';
+const LIGHTS: string[] = ACCENTS.concat([PLANES, STARS, BURSTS, HEARTS, BUBBLES, NOTES]);
 export const RESET: string = 'reset';
 export const PREVIEW_SECONDS: number = 15;
 
@@ -30,6 +31,8 @@ export interface EffectSuggestion {
   accent?: string;
   warmth?: number;
   density?: number;
+  secondary?: string;
+  tempo?: number;
 }
 
 export class Atmosphere implements EffectSuggestion {
@@ -39,25 +42,32 @@ export class Atmosphere implements EffectSuggestion {
   accent: string;
   warmth: number;
   density: number;
+  secondary: string;
+  tempo: number;
 
   constructor(type: string, duration: number = PREVIEW_SECONDS, intensity: number = 0.7,
-    accent: string = '', warmth: number = 0, density: number = 0.65) {
+    accent: string = '', warmth: number = 0, density: number = 0.65, secondary: string = '', tempo: number = 1) {
     this.type = type;
     this.duration = duration;
     this.intensity = intensity;
     this.accent = accent || (ACCENTS.includes(type) ? type : '');
     this.warmth = warmth;
     this.density = density;
+    this.secondary = secondary === this.accent ? '' : secondary;
+    this.tempo = tempo;
   }
 }
 
 // The relay is not a trust boundary. Never pass a raw model object to ArkUI.
 export function validateEffect(input?: EffectSuggestion): Atmosphere | undefined {
   if (!input || typeof input !== 'object' || Array.isArray(input) ||
-    Object.keys(input).some((key: string) => !['type', 'duration', 'intensity', 'accent', 'warmth', 'density'].includes(key))) return undefined;
+    Object.keys(input).some((key: string) => !['type', 'duration', 'intensity', 'accent', 'warmth', 'density', 'secondary', 'tempo'].includes(key))) return undefined;
   if (![SUNSHINE, LIGHT_RAIN, STARRY_SKY, SNOWFALL, THUNDERSTORM, MIST, BLOSSOM, FOREST, COAST,
     CELEBRATION, SUNSET, FIREFLIES, RAINBOW, LANTERNS, METEORS, RESET].includes(input.type)) return undefined;
   if (input.accent !== undefined && input.accent !== '' && !LIGHTS.includes(input.accent)) return undefined;
+  if (input.secondary !== undefined && input.secondary !== '' && !LIGHTS.includes(input.secondary)) return undefined;
+  const tempo = input.tempo === undefined ? 1 : input.tempo;
+  if (!Number.isFinite(tempo)) return undefined;
   const warmth = input.warmth === undefined ? 0 : input.warmth;
   const density = input.density === undefined ? 0.65 : input.density;
   if (!Number.isFinite(warmth) || !Number.isFinite(density)) return undefined;
@@ -66,7 +76,7 @@ export function validateEffect(input?: EffectSuggestion): Atmosphere | undefined
   if (!Number.isFinite(seconds) || !Number.isFinite(intensity)) return undefined;
   return new Atmosphere(input.type, Math.min(30, Math.max(5, Math.round(seconds))),
     Math.min(1, Math.max(0, intensity)), input.accent, Math.min(1, Math.max(-1, warmth)),
-    Math.min(1, Math.max(0.15, density)));
+    Math.min(1, Math.max(0.15, density)), input.secondary, Math.min(1.45, Math.max(0.55, tempo)));
 }
 
 // Local screen context never goes to the model, including the city and the current weather.
@@ -93,7 +103,7 @@ export function sceneForEffect(type: string, live: string): string {
 }
 
 export function pacing(text: string): string {
-  const phrase = text.trim().replace(/^(?:晴空[，, ]*)?(?:请|帮我|可以)?(?:让|把)?(?:动画|画面|背景|纸飞机|金星星|小金星|烟花|爱心|泡泡|气泡|萤火虫|流星|天灯|灯笼|彩带|花瓣|树叶|雨丝|雪花|海浪|它)?(?:飘得|落得|动得|调得|变得|再)?/, '')
+  const phrase = text.trim().replace(/^(?:晴空[，, ]*)?(?:请|帮我|可以)?(?:让|把)?(?:动画|画面|背景|纸飞机|金星星|小金星|烟花|爱心|音符|泡泡|气泡|萤火虫|流星|天灯|灯笼|彩带|花瓣|树叶|雨丝|雪花|海浪|它)?(?:飘得|落得|动得|调得|变得|再)?/, '')
     .replace(/(?:吧|呀|吗|呢)?[。！!？?]*$/, '');
   if (/^(?:再|更)?慢(?:一?点儿?|一些)$/.test(phrase)) return 'slower';
   if (/^(?:再|更)?快(?:一?点儿?|一些)$/.test(phrase)) return 'faster';
@@ -111,8 +121,9 @@ export function adjustment(text: string): number {
 
 export function requestedAccent(text: string): string {
   if (quietMessage(text) || /不要|不用|不想|不喜欢|看见|看到|别|明天|想知道|怎么|写|画法|是什么|介绍|电影|昨晚/.test(text)) return '';
-  const match = text.match(/(?:想看|想要|看看|看一|陪我看|给我|来|换成|加|放|点亮|撒|飘|画|背景|画面)[^，。！？,!?]{0,14}?(纸飞机|金星星|小金星|烟花|爱心|泡泡|气泡|萤火虫|萤火|流星|天灯|孔明灯|灯笼|彩虹)/);
+  const match = text.match(/(?:想看|想要|看看|看一|陪我看|给我|来|换成|加|放|点亮|撒|飘|画|背景|画面)[^，。！？,!?]{0,14}?(纸飞机|金星星|小金星|烟花|爱心|音符|泡泡|气泡|萤火虫|萤火|流星|天灯|孔明灯|灯笼|彩虹)/);
   if (!match) return '';
+  if (match[1] === '音符') return NOTES;
   if (match[1] === '爱心') return HEARTS;
   if (match[1].includes('泡')) return BUBBLES;
   if (match[1] === '纸飞机') return PLANES;
@@ -127,14 +138,14 @@ export function requestedAccent(text: string): string {
 export function detailChange(text: string): string {
   if (quietMessage(text)) return '';
   const accent = requestedAccent(text);
-  if ([PLANES, STARS, BURSTS, HEARTS, BUBBLES].includes(accent) && !/森林|海边|海岸|星空|樱花|晚霞|雪景|树林|夕阳|暖阳|薄雾/.test(text)) return 'accent';
+  if ([PLANES, STARS, BURSTS, HEARTS, BUBBLES, NOTES].includes(accent) && !/森林|海边|海岸|星空|樱花|晚霞|雪景|树林|夕阳|暖阳|薄雾/.test(text)) return 'accent';
   const phrase = text.trim().replace(/^(?:晴空[，, ]*)?(?:请|帮我|可以|能不能)?(?:让|把)?(?:背景|色调|光线|画面|颜色|天色|这里|它)?(?:调得|调|变得|变)?/, '')
     .replace(/(?:吧|呀|吗|呢)?[。！!？?]*$/, '');
   if (/^(?:再|更|稍微)?(?:暖|暖和)(?:一?点儿?|一些)$/.test(phrase)) return 'warmer';
   if (/^(?:再|更|稍微)?(?:冷|凉|冷淡)(?:一?点儿?|一些)$/.test(phrase)) return 'cooler';
-  if (/^(?:纸飞机|金星星|小金星|烟花|爱心|泡泡|气泡|萤火虫|萤火|流星|天灯|孔明灯|灯笼|粒子|星光|彩带|花瓣|雪花|树叶)?(?:再|更|稍微)?(?:多|密|密集)(?:一?点儿?|一些)$/.test(phrase)) return 'more';
-  if (/^(?:纸飞机|金星星|小金星|烟花|爱心|泡泡|气泡|萤火虫|萤火|流星|天灯|孔明灯|灯笼|粒子|星光|彩带|花瓣|雪花|树叶)?(?:再|更|稍微)?(?:少|稀|稀疏)(?:一?点儿?|一些)$/.test(phrase)) return 'less';
-  if (/^(?:去掉|收起|关掉|移除)(?:这些|那些)?(?:纸飞机|金星星|小金星|烟花|爱心|泡泡|气泡|萤火虫|萤火|流星|天灯|孔明灯|灯笼|彩虹|点缀)$/.test(phrase)) return 'remove';
+  if (/^(?:纸飞机|金星星|小金星|烟花|爱心|音符|泡泡|气泡|萤火虫|萤火|流星|天灯|孔明灯|灯笼|粒子|星光|彩带|花瓣|雪花|树叶)?(?:再|更|稍微)?(?:多|密|密集)(?:一?点儿?|一些)$/.test(phrase)) return 'more';
+  if (/^(?:纸飞机|金星星|小金星|烟花|爱心|音符|泡泡|气泡|萤火虫|萤火|流星|天灯|孔明灯|灯笼|粒子|星光|彩带|花瓣|雪花|树叶)?(?:再|更|稍微)?(?:少|稀|稀疏)(?:一?点儿?|一些)$/.test(phrase)) return 'less';
+  if (/^(?:去掉|收起|关掉|移除)(?:这些|那些)?(?:纸飞机|金星星|小金星|烟花|爱心|音符|泡泡|气泡|萤火虫|萤火|流星|天灯|孔明灯|灯笼|彩虹|点缀)$/.test(phrase)) return 'remove';
   return '';
 }
 
@@ -153,18 +164,33 @@ export function editReply(text: string): string {
     case 'cooler': return '好，把色调调凉一点。';
     case 'more': return '好，再添一些。';
     case 'less': return '嗯，留得稀一点。';
-    case 'remove': return '好，点缀收起来了。';
+    case 'remove': {
+      const target = text.match(/纸飞机|金星星|小金星|烟花|爱心|音符|泡泡|气泡|萤火虫|萤火|流星|天灯|孔明灯|灯笼|彩虹/);
+      return target ? '好，' + target[0] + '收起来了。' : '好，点缀收起来了。';
+    }
+    case 'accent': {
+      const target = text.match(/^(?:晴空[，, ]*)?(?:请|帮我|给我)?(?:再)?(?:加|添|放|换成|点亮|撒)(?:上|几|点|一些|几颗|几个|几架|一串|一点)?(纸飞机|金星星|小金星|烟花|爱心|音符|泡泡|气泡)[吧呀。！!]*$/);
+      return target ? '好，让' + target[1] + '也来陪你。' : '';
+    }
     default: return '';
   }
 }
 
 // Preserve the visual choices when tuning the same scene across multiple turns.
-export function retouch(source: Atmosphere, action: string, accent: string = ''): Atmosphere {
+export function retouch(source: Atmosphere, action: string, accent: string = '', text: string = ''): Atmosphere {
   const warmth = source.warmth + (action === 'warmer' ? 0.38 : (action === 'cooler' ? -0.38 : 0));
   const density = source.density + (action === 'more' ? 0.25 : (action === 'less' ? -0.25 : 0));
   const next = new Atmosphere(source.type, source.duration, source.intensity,
-    accent || source.accent, Math.max(-1, Math.min(1, warmth)), Math.max(0.15, Math.min(1, density)));
-  if (action === 'remove' || (!source.accent && !accent)) next.accent = '';
+    accent || source.accent, Math.max(-1, Math.min(1, warmth)), Math.max(0.15, Math.min(1, density)),
+    source.secondary, source.tempo);
+  if (!source.accent && !accent) next.accent = '';
+  if (action === 'remove') {
+    const target = requestedAccent('想看' + text);
+    if (!target || target === source.accent) next.accent = target ? source.secondary : '';
+    if (!target || target === source.accent || target === source.secondary) next.secondary = '';
+  } else if (accent && accent !== source.accent) {
+    next.secondary = /加|添|再放|再来|点亮/.test(text) ? source.accent : '';
+  }
   return next;
 }
 

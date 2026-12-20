@@ -123,7 +123,7 @@ export class AtmosphereViewModel {
     const safe = validateEffect(effect);
     if (!safe) return undefined;
     this.quietUntil = now + 60000;
-    this.play(safe, now);
+    this.play(safe, now, safe.tempo);
     this.lastAuto = ambient ? safe.type : '';
     if (ambient) this.lastAutoAt = now;
     return this.current;
@@ -156,7 +156,7 @@ export class AtmosphereViewModel {
     const edit = detailChange(text);
     const previous = this.current ?? (now < this.recentUntil ? this.recent : undefined);
     if (edit || (previous && accent && direct === accent && /加|添|放|点亮|飘|撒/.test(text))) {
-      const next = retouch(previous ?? new Atmosphere('live', 15, 0.92), edit, accent);
+      const next = retouch(previous ?? new Atmosphere('live', 15, 0.92), edit, accent, text);
       this.quietUntil = now + 60000;
       this.play(next, now, previous ? this.tempo : 1);
       return next;
@@ -196,7 +196,7 @@ export class AtmosphereViewModel {
   private playResponse(ticket: number, effect: Atmosphere, now: number, semantic: boolean): Atmosphere | undefined {
     const safe = validateEffect(effect);
     if (!safe || now < this.mutedUntil || (this.current && !this.lastAuto)) return undefined;
-    const key = semantic ? safe.type + '/' + safe.accent : safe.type;
+    const key = semantic ? safe.type + '/' + safe.accent + '/' + safe.secondary : safe.type;
     if (this.lastAuto === key && now - this.lastAutoAt < (semantic ? 22000 : 60000)) return undefined;
     if (this.lastAuto && now - this.lastAutoAt < 2500) return undefined;
     this.quietUntil = 0;
