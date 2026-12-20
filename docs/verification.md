@@ -1,5 +1,46 @@
 # 晴空日记 · 开发与测试记录
 
+## 2026 年 12 月 20 日 · 第八阶段体验打磨
+
+在 DevEco Studio 6.0.2.670 和 API 22 手机模拟器上运行。测试用独立包 `com.skyjournal.qingkong.lakeqa`，仅录入合成素材。测试结束后已卸载该包，确认原包 `com.skyjournal.qingkong` 仍在。正式调试构建未配置签名，最低和目标 API 均为 20。本轮未在 API 20 真机上跑，也没有用外部付费密钥发送消息。
+
+![福州阴天、自动庆祝、换到海边、落樱](scenery.jpg)
+
+### 这次怎样验证
+
+| 路线 | 实际观察 |
+| --- | --- |
+| 今日 → 树洞 | [福州 14°C 阴](screenshots/homefilled-lake.jpg)来自 Open-Meteo。比较[同场景另一帧](screenshots/homemove-lake.jpg)，天空与水面均有变化。城市和真实天气不受临时效果影响 |
+| 好消息 → 调整画面 | “我终于通过四级考试了！”触发[庆祝彩带](screenshots/confetti-lake.jpg)。接着说“带我去海边，保持30秒。”，出现[海岸](screenshots/coast-lake.jpg)。继续说[让海浪慢一点](screenshots/slow-lake.jpg)，再要求[樱花](screenshots/petals-lake.jpg)。速率和时间边界另由单测检查 |
+| 编辑器 → 聊聊这页 | [陪我读读](screenshots/fill-lake.jpg)填入“我想和你分享这一段”。确认后再问菜名，回答[豆豉炒肉](screenshots/follow-lake.jpg)。接着要求[雪景](screenshots/snow-lake.jpg)和[再淡一点](screenshots/soft-lake.jpg)。小人换上冬装 |
+| 边聊边写 → 隐私 | [键盘打开时补写一句](screenshots/editlive-lake.jpg)。核对[实际分享](screenshots/private-lake.jpg)仍是原片段，[返回编辑器](screenshots/return-lake.jpg)可见新增文字。打开[普通树洞](screenshots/tree-lake.jpg)没有日记问答。界面观察与请求字段测试相互补充 |
+| 整理草稿 → 保存 | 选取关于四级、三个月、想告诉妈妈的三条发言。生成后进入新建日记并保存，在详情生成并[保存回信](screenshots/letterstored-lake.jpg)。[换个写法](screenshots/polishpreview-lake.jpg)后检查二次确认和编辑器替换。随后增加的意愿变化提醒和少改动提示经过构建，意愿规则另有单测 |
+| 已存日记 → 继续聊 | 详情页分享后问“我最想先告诉谁？”，回答[妈妈](screenshots/mom-lake.jpg)。要求[小雨](screenshots/rain-lake.jpg)后，人物换上雨衣并撑伞。[结束分享](screenshots/close-lake.jpg)需确认 |
+
+![分享预览、日记追问、临时换景和同屏编辑](journal-chat.jpg)
+
+![检查分享快照、返回编辑器、已存日记追问、雨衣换装](journal-writing.jpg)
+
+### 测试结果和局限
+
+- [工程验证](../tools/verify.ps1)通过，Hypium 65/65，Node 27/27，Hvigor 生成 5,710,337 字节的未签名 HAP。包含[兼容 API](../entry/src/test/Provider.test.ets)、[聊天](../entry/src/test/Chat.test.ets)、[氛围](../entry/src/test/Atmosphere.test.ets)、[写作](../entry/src/test/Writing.test.ets)与[本机中转](../server/chat.test.mjs)的校验。
+- **回复格式**。根据反馈构造 DeepSeek 兼容回答，覆盖普通文字后跟 JSON、围栏未闭合、仅指令、嵌套、双重编码和截断。检查合法正文、场景和时长，异常数据不原样写入气泡。这是合成响应回归。上一轮官方联调记录见下文。
+- **首页动态**。比较 1320 × 2856 的两张同场景截屏，在灰度差大于 12 的条件下，天空区域（横坐标 640 至 1279，纵坐标 400 至 1099）变化 512 像素，水面区域（横坐标 185 至 1069，纵坐标 1415 至 1664）变化 8391 像素。截图能够观察运动，不能推算实际帧率和功耗。归档图已缩小。
+- **真实推理**。[本地 Qwen3 4B 评测](../server/evaluate.mjs)一轮 37 次均取得响应。报喜触发 5 秒庆祝，海岸保持 30 秒，追问菜名答“豆豉炒肉八块多一份”。草稿把原来三条内容整理为标题“四级通过”和正文“今天终于看到四级成绩了，整整准备了三个月。我最想告诉妈妈这个好消息。”短稿可能仍与原文接近，或把数字换成中文。模型输出每次都有差异。
+- **回信专项复测**。发现模型擅自补写先前分享的事后，单独调整了回信提示词。用公交站、四级、午饭、争执四组素材再测，均返回 HTTP 200、正文和祝愿两段。含标点和换行的长度依次为 66、109、69、122 个字符。长版在此轮较长，仍未完全达到提示目标。模型还会把“睡着”写成“打呼噜”，或加入作者没写的感受。用户确认保存前需核对，自动测试不评价文风。界面录图和最终文案试验分开进行。
+
+### 本轮开发提交
+
+| 提交 | 改动 |
+| --- | --- |
+| `dbedc27` | 隔离 JSON 指令与气泡，旧记录清理 |
+| `cd777d4` | 五套主题、首页动态、调速与延长 |
+| `ed277ed` | 选择性授权、日记多轮、同屏编辑与四套人物 |
+| `7718c34` | 筛选、重组、润色、替换确认与长回信 |
+| `4341e99` | 日记指代、回信分段、少改动提示和双重编码处理 |
+
+详细边界和后续优先级见[对话设计](ai.md)及[课程计划](roadmap.md)。以下为先前版本的历史记录。
+
 ## 2026 年 12 月 19 日 · 第八阶段
 
 在 DevEco Studio 6.0.2.670、编译 SDK 6.0.2.130 和 API 22 手机模拟器上验证。Stage 工程最低及目标 API 均为 20。界面与故障测试采用独立包名，测试后已卸载。原应用及其日记保留。正式调试包 `com.skyjournal.qingkong` 构建通过，未配置个人签名。
