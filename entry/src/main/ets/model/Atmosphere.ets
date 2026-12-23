@@ -58,15 +58,19 @@ export class Atmosphere implements EffectSuggestion {
   }
 }
 
-// Echo only one small element at the edge of the newest reply. Large sky
-// effects (rainbows, fireworks, planes) stay behind the conversation.
-export function bubbleMotif(effect?: Atmosphere): string {
-  if (!effect || effect.intensity < 0.32 || effect.density < 0.22) return '';
-  for (const kind of [effect.accent, effect.secondary]) {
-    if ([STARS, HEARTS, NOTES, BUBBLES, FIREFLIES].includes(kind)) return kind;
+// One budget for the entire message viewport, independent of history length.
+// Keep large effects like fireworks and rainbows in the sky.
+export function foregroundMotifs(effect?: Atmosphere): string[] {
+  if (!effect || effect.intensity < 0.32 || effect.density < 0.22) return [];
+  const motifs = [effect.accent, effect.secondary].filter((kind: string) =>
+    [STARS, HEARTS, NOTES, BUBBLES, FIREFLIES, PLANES].includes(kind));
+  if ([BLOSSOM, FOREST, CELEBRATION, SNOWFALL].includes(effect.type)) {
+    motifs.push(effect.type);
   }
-  if ([BLOSSOM, FOREST, CELEBRATION].includes(effect.type)) return effect.type;
-  return '';
+  if (!motifs.length) return [];
+  if (effect.density < 0.4 || effect.intensity < 0.55) return [motifs[0]];
+  if (motifs.length === 1 && effect.density >= 0.6 && motifs[0] !== PLANES) motifs.push(motifs[0]);
+  return motifs.slice(0, 2);
 }
 
 // The relay is not a trust boundary. Never pass a raw model object to ArkUI.

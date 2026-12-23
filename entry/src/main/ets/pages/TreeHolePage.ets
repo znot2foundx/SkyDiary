@@ -1,6 +1,7 @@
 import { Landscape } from '../model/Landscape';
 import { ConversationDirectory } from '../components/ConversationDirectory';
 import { ChatBubble } from '../components/ChatBubble';
+import { ChatForeground } from '../components/ChatForeground';
 import { ChatStamp } from '../components/ChatStamp';
 import { HistoryChoice } from '../components/HistoryChoice';
 import { AtmosphereLayer } from '../components/AtmosphereLayer';
@@ -19,6 +20,7 @@ export struct TreeHolePage {
   @Local shown: boolean = true;
   @Local roomy: boolean = true;
   @Local directoryOpen: boolean = false;
+  @Local messageHeight: number = 0;
   @Require @Param vm: ChatViewModel;
   @Require @Param stack: NavPathStack;
   @Require @Param source: WritingSource;
@@ -214,38 +216,42 @@ export struct TreeHolePage {
               this.welcome()
             }.width('100%').layoutWeight(1).padding({ left: 19, right: 19, top: 18, bottom: 16 })
           } else {
-            Scroll(this.scroller) {
-              Column({ space: 15 }) {
-                if (this.vm.turns.length === 0 && !this.vm.pending) {
-                  this.welcome()
-                }
-                if (this.vm.turns.length > this.vm.book.limit) {
-                  Button('查看更早的对话').height(32).fontSize(13).fontColor(Theme.accent).backgroundColor(Theme.white)
-                    .onClick(() => this.vm.book.limit += 24)
-                }
-                ForEach(this.vm.book.visible, (turn: ChatTurn) => {
-                  Column({ space: 14 }) {
-                    if (this.vm.book.timeMarks.includes(turn.time)) {
-                      ChatStamp({ time: turn.time, reduced: this.vm.atmosphere.reduced })
-                    }
-                    ChatBubble({ vm: this.vm.atmosphere, text: turn.question, mine: true })
-                    ChatBubble({ vm: this.vm.atmosphere, text: turn.answer, mine: false,
-                      latest: this.shown && this.active && !this.vm.pending && this.vm.book.active?.last() === turn.time })
-                  }.width('100%')
-                }, (turn: ChatTurn) => this.vm.book.current + '-' + turn.time.toString())
-                if (this.vm.pending) {
-                  Column({ space: 14 }) {
-                    this.pendingMessage()
-                  }.width('100%')
-                }
-              }.width('100%').padding({ left: 18, right: 18, top: 8, bottom: 12 })
+            Stack() {
+              Scroll(this.scroller) {
+                Column({ space: 15 }) {
+                  if (this.vm.turns.length === 0 && !this.vm.pending) {
+                    this.welcome()
+                  }
+                  if (this.vm.turns.length > this.vm.book.limit) {
+                    Button('查看更早的对话').height(32).fontSize(13).fontColor(Theme.accent).backgroundColor(Theme.white)
+                      .onClick(() => this.vm.book.limit += 24)
+                  }
+                  ForEach(this.vm.book.visible, (turn: ChatTurn) => {
+                    Column({ space: 14 }) {
+                      if (this.vm.book.timeMarks.includes(turn.time)) {
+                        ChatStamp({ time: turn.time, reduced: this.vm.atmosphere.reduced })
+                      }
+                      ChatBubble({ vm: this.vm.atmosphere, text: turn.question, mine: true })
+                      ChatBubble({ vm: this.vm.atmosphere, text: turn.answer, mine: false })
+                    }.width('100%')
+                  }, (turn: ChatTurn) => this.vm.book.current + '-' + turn.time.toString())
+                  if (this.vm.pending) {
+                    Column({ space: 14 }) {
+                      this.pendingMessage()
+                    }.width('100%')
+                  }
+                }.width('100%').padding({ left: 18, right: 18, top: 8, bottom: 12 })
+                .onSizeChange((_, size: SizeOptions) => {
+                  this.messageHeight = Number(size.height);
+                  if (this.vm.pending || (this.vm.turns.length && this.vm.book.limit === 24)) this.scroller.scrollEdge(Edge.Bottom);
+                })
+              }.height('100%').width('100%').scrollBar(BarState.Off).align(Alignment.Top)
               .onSizeChange(() => {
-                if (this.vm.pending || (this.vm.turns.length && this.vm.book.limit === 24)) this.scroller.scrollEdge(Edge.Bottom);
+                if (this.vm.pending || this.vm.turns.length) this.scroller.scrollEdge(Edge.Bottom);
               })
-            }.layoutWeight(1).width('100%').scrollBar(BarState.Off).align(Alignment.Top)
-            .onSizeChange(() => {
-              if (this.vm.pending || this.vm.turns.length) this.scroller.scrollEdge(Edge.Bottom);
-            })
+              ChatForeground({ vm: this.vm.atmosphere, contentHeight: this.messageHeight,
+                active: this.shown && this.active && !this.vm.pending && !this.browsing })
+            }.layoutWeight(1).width('100%').clip(true)
           }
           if (this.browsing && !this.vm.pending) {
             Row() {

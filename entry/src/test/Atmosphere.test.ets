@@ -1,24 +1,31 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { Atmosphere, LIGHT_RAIN, STARRY_SKY, SUNSHINE, RESET, MIST, SNOWFALL, THUNDERSTORM,
-  adjustment, sceneForEffect, feelingScene, requestedAccent, detailChange, editReply, bubbleMotif } from '../main/ets/model/Atmosphere';
+  adjustment, sceneForEffect, feelingScene, requestedAccent, detailChange, editReply, foregroundMotifs } from '../main/ets/model/Atmosphere';
 import { readChatResponse, ChatTurn } from '../main/ets/model/Chat';
 import { AtmosphereViewModel } from '../main/ets/viewmodel/AtmosphereViewModel';
 
 export default function atmosphereTest() {
   describe('Atmosphere', () => {
-    it('oneForegroundMotifPrefersSmallAccentsAndRespectsSubtleScenes', 0, () => {
+    it('foregroundSharesTwoSlotsAcrossTheConversationAndKeepsFireworksBehind', 0, () => {
       const effect = new Atmosphere('celebration', 15, 1, 'fireworks', 0, 0.7, 'music_notes');
-      expect(bubbleMotif(effect)).assertEqual('music_notes');
+      expect(foregroundMotifs(effect).join(',')).assertEqual('music_notes,celebration');
       effect.accent = 'hearts';
-      expect(bubbleMotif(effect)).assertEqual('hearts');
+      expect(foregroundMotifs(effect).join(',')).assertEqual('hearts,music_notes');
+      effect.intensity = 0.5;
+      expect(foregroundMotifs(effect).join(',')).assertEqual('hearts');
       effect.intensity = 0.25;
-      expect(bubbleMotif(effect)).assertEqual('');
+      expect(foregroundMotifs(effect).length).assertEqual(0);
       effect.intensity = 1;
       effect.density = 0.15;
-      expect(bubbleMotif(effect)).assertEqual('');
-      expect(bubbleMotif(new Atmosphere('blossom'))).assertEqual('blossom');
-      expect(bubbleMotif(new Atmosphere('rainbow'))).assertEqual('');
-      expect(bubbleMotif()).assertEqual('');
+      expect(foregroundMotifs(effect).length).assertEqual(0);
+    });
+    it('foregroundChoosesSmallElementsAndFollowsChangesToTheScene', 0, () => {
+      expect(foregroundMotifs(new Atmosphere('blossom', 20, 1, 'fireflies', 0, 0.42)).join(','))
+        .assertEqual('fireflies,blossom');
+      expect(foregroundMotifs(new Atmosphere('sunshine', 15, 1, 'paper_planes')).length).assertEqual(1);
+      expect(foregroundMotifs(new Atmosphere('snowfall')).length).assertEqual(2);
+      expect(foregroundMotifs(new Atmosphere('rainbow')).length).assertEqual(0);
+      expect(foregroundMotifs().length).assertEqual(0);
     });
     it('twoMotifsCanBeIndividuallyRemovedAndEditedWithoutLosingTheScene', 0, () => {
       const vm = new AtmosphereViewModel();

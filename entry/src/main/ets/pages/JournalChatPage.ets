@@ -4,6 +4,7 @@ import { ChatStamp } from '../components/ChatStamp';
 import { TopBar } from '../components/Common';
 import { AtmosphereLayer } from '../components/AtmosphereLayer';
 import { ChatBubble } from '../components/ChatBubble';
+import { ChatForeground } from '../components/ChatForeground';
 import { Theme } from '../constants/Theme';
 import { ChatTurn, MAX_INPUT } from '../model/Chat';
 import { MAX_SOURCE, WritingSource, appendText } from '../model/Writing';
@@ -28,6 +29,7 @@ export struct JournalChatPage {
   @Local editing: boolean = false;
   @Local showPassage: number = 0;
   @Local directoryOpen: boolean = false;
+  @Local messageHeight: number = 0;
   @Local compact: boolean = false;
   @Local shown: boolean = true;
   @Local expanded: boolean = false;
@@ -209,8 +211,7 @@ export struct JournalChatPage {
               this.passage(turn.time, turn.excerpt)
             }
             ChatBubble({ text: turn.question, mine: true, vm: this.chat.atmosphere })
-            ChatBubble({ text: turn.answer, mine: false, vm: this.chat.atmosphere,
-              latest: this.shown && this.active && !this.vm.pending && this.vm.book.active?.last() === turn.time })
+            ChatBubble({ text: turn.answer, mine: false, vm: this.chat.atmosphere })
           }.width('100%')
         }, (turn: ChatTurn) => this.vm.book.current + '-' + turn.time.toString())
         if (!this.vm.snapshot && !this.vm.book.otherModel && !this.vm.loading) {
@@ -227,7 +228,8 @@ export struct JournalChatPage {
           }.width('100%')
         }
       }.width('100%').padding({ left: 17, right: 17, top: 12, bottom: 8 })
-      .onSizeChange(() => {
+      .onSizeChange((_, size: SizeOptions) => {
+        this.messageHeight = Number(size.height);
         if (!this.showPassage && this.vm.book.limit === 24) this.scroll.scrollEdge(Edge.Bottom);
       })
     }.id('journalMessages').width('100%').height('100%').clip(true).scrollBar(BarState.Off).align(Alignment.Top)
@@ -319,6 +321,8 @@ export struct JournalChatPage {
             }
             if (!this.directoryOpen) {
               this.conversation()
+              ChatForeground({ vm: this.chat.atmosphere, contentHeight: this.messageHeight,
+                active: this.shown && this.active && !!this.vm.snapshot && !this.vm.pending && !this.showPassage })
             }
           }.layoutWeight(1).width('100%').clip(true)
           if (this.vm.loading) {
