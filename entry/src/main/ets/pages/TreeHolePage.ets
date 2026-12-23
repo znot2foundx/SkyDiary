@@ -123,6 +123,11 @@ export struct TreeHolePage {
             .onClick(() => this.vm.stop())
           Button('重试').fontSize(14).backgroundColor(Theme.accent).onClick(() => this.vm.retry())
         }
+        if (!this.vm.receiver && this.vm.savedLabel) {
+          Button('切换至已存模型').fontSize(13).fontColor(Theme.accent).backgroundColor(Theme.mint)
+            .onClick(() => this.stack.pushPathByName('model', 0))
+          Text('原消息会保留在本地，不会自动转发。').fontSize(12).fontColor(Theme.soft)
+        }
       }.padding(16).alignItems(HorizontalAlign.Start).width('100%').backgroundColor(Theme.white)
       .borderRadius(18)
     }
@@ -160,8 +165,13 @@ export struct TreeHolePage {
       if (this.source.body.trim() || this.vm.turns.length > 0 || this.vm.pending) {
         this.writingActions()
       }
-      Text(this.vm.receiver ? '仅聊天发给 ' + this.vm.receiver : '普通聊天只发送对话给相连电脑，不附日记。')
-        .fontSize(12).fontColor(Theme.soft)
+      Row({ space: 6 }) {
+        Text(this.vm.receiver || '本地 Ollama · 相连电脑').fontSize(12).fontColor(Theme.ink)
+          .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(this.vm.waiting ? '正在请求…' : this.vm.connection).fontSize(12).fontColor(Theme.soft)
+        Image($r('app.media.ic_right')).height(14).width(14).colorFilter(Theme.tint(Theme.soft))
+      }.width('100%').padding({ left: 6, right: 6 }).enabled(!this.vm.waiting && !this.vm.saving)
+      .onClick(() => this.stack.pushPathByName('model', 0))
       Row({ space: 10 }) {
         TextArea({ text: this.vm.draft, placeholder: this.vm.failure ? '请修改或重试' : (this.vm.pending ? '等待回复…' : '想说点什么？') })
           .id('treeInput').maxLength(MAX_INPUT).fontSize(16).fontColor(Theme.ink).lineHeight(23)
@@ -206,6 +216,9 @@ export struct TreeHolePage {
           }.width('100%').backgroundColor('#E8F4F8F8')
           .borderRadius({ bottomLeft: 23, bottomRight: 23 })
           .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP])
+          if (this.vm.modelWarning) {
+            Text(this.vm.modelWarning).fontColor(Theme.red).fontSize(13).margin({ left: 18, right: 18 }).backgroundColor(Theme.white)
+          }
           if (this.vm.warning) {
             Text(this.vm.warning).fontColor(Theme.red).fontSize(13).margin({ left: 18, right: 18 }).backgroundColor(Theme.white)
           }

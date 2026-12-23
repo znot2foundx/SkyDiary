@@ -28,6 +28,36 @@ export class ProviderConfig {
   }
 }
 
+// Keep the startup choice in the same encrypted record as the exact endpoint.
+interface StoredProvider {
+  baseURL: string;
+  model: string;
+  key: string;
+  resume?: boolean;
+}
+
+export class SavedProvider {
+  config: ProviderConfig;
+  resume: boolean;
+
+  constructor(config: ProviderConfig, resume: boolean) {
+    this.config = config;
+    this.resume = resume;
+  }
+
+  static decode(value: string): SavedProvider {
+    const item = JSON.parse(value) as StoredProvider;
+    // Older releases saved credentials without permission to auto-select them.
+    return new SavedProvider(new ProviderConfig(item.baseURL, item.model, item.key), item.resume === true);
+  }
+
+  encode(): string {
+    const item: StoredProvider = { baseURL: this.config.baseURL, model: this.config.model,
+      key: this.config.key, resume: this.resume };
+    return JSON.stringify(item);
+  }
+}
+
 interface ThinkingMode {
   type: string;
 }

@@ -77,6 +77,9 @@ export struct MyPage {
               .backgroundColor(Theme.mint).enabled(!this.checking).onClick(() => this.checkModel())
           }.width('100%')
           Text(this.profile).fontColor(Theme.soft).fontSize(14).lineHeight(22)
+          if (this.chat.modelWarning) {
+            Text(this.chat.modelWarning).fontColor(Theme.red).fontSize(13)
+          }
           Divider().color(Theme.line)
           Row() {
             Text('试聊与 API 配置').fontSize(15).fontColor(Theme.ink)

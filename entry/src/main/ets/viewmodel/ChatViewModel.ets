@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
-import { ProviderConfig } from '../model/Provider';
+import { ProviderConfig, SavedProvider } from '../model/Provider';
+import { ProviderStore } from '../repository/ProviderStore';
 import { Atmosphere, adjustment, pacing } from '../model/Atmosphere';
 import { ChatTurn, chatPayload, MAX_INPUT, listeningReply, ensureFreshReply } from '../model/Chat';
 import { Conversation, ConversationBook } from '../model/Conversation';
@@ -26,6 +27,12 @@ export class ChatViewModel {
   @Trace storageReady: boolean = false;
   @Trace warning: string = '';
   @Trace receiver: string = '';
+  @Trace savedLabel: string = '';
+  @Trace resumeExternal: boolean = false;
+  @Trace modelWarning: string = '';
+  @Trace connection: string = '发送时连接';
+  private providers: ProviderStore = new ProviderStore();
+  private saved?: SavedProvider;
   @Trace session: number = 0;
   private config?: ProviderConfig;
   private paperEffect?: Atmosphere;
@@ -48,9 +55,46 @@ export class ChatViewModel {
     return this.config ? this.config.baseURL + ' · ' + this.config.model : '';
   }
 
-  select(config?: ProviderConfig): boolean {
-    if (this.waiting || this.saving) return false;
-    if (!this.config && !config) return true;
+  savedConfig(): ProviderConfig | undefined {
+    return this.saved?.config;
+  }
+
+  private updateSaved(record?: SavedProvider): void {
+    this.saved = record;
+    this.savedLabel = record?.config.label() ?? '';
+    this.resumeExternal = record?.resume ?? false;
+    this.modelWarning = '';
+  }
+
+  async forgetProvider(): Promise<void> {
+    if (this.saving || this.waiting) throw new Error('请等待上次对话处理完毕。');
+    this.saving = true;
+    try {
+      await this.providers.forget();
+      this.updateSaved();
+    } finally {
+      this.saving = false;
+    }
+  }
+
+  async select(config?: ProviderConfig, remember: boolean = false): Promise<void> {
+    if (this.waiting || this.saving) throw new Error('请等待上次对话处理完毕。');
+    this.saving = true;
+    try {
+      const next = config && remember ? new SavedProvider(config, true) :
+        (this.saved?.resume ? new SavedProvider(this.saved.config, false) : undefined);
+      if (next) {
+        await this.providers.save(next);
+        this.updateSaved(next);
+      }
+      this.switchTo(config);
+    } finally {
+      this.saving = false;
+    }
+  }
+
+  private switchTo(config?: ProviderConfig): void {
+    if (this.config === config) return;
     this.stop();
     if (!this.config) {
       this.localDraft = this.draft;
@@ -63,9 +107,9 @@ export class ChatViewModel {
     this.session++;
     this.config = config;
     this.receiver = config?.label() ?? '';
+    this.connection = '发送时连接';
     this.book.resume(this.destination(), dayKey());
     this.draft = config ? '' : (this.book.current ? (this.unsent.get(this.book.current) ?? '') : this.localDraft);
-    return true;
   }
 
   private rememberDraft(): void {
@@ -111,6 +155,12 @@ export class ChatViewModel {
     this.atmosphere.init(context);
     this.saving = true;
     try {
+      this.updateSaved(await this.providers.read());
+      if (this.saved?.resume) this.switchTo(this.saved.config);
+    } catch {
+      this.modelWarning = '无法读取已存模型，本次使用本地。请解锁设备后重启应用。';
+    }
+    try {
       this.keep = await this.repository.open(context);
       this.storageReady = true;
       if (this.keep) this.book.threads = await this.repository.table().load('tree');
@@ -152,6 +202,7 @@ export class ChatViewModel {
       const ticket = this.atmosphere.beginTurn(text);
       const result = await this.service.chat(chatPayload(this.turns, text), this.config, this.atmosphere.automatic);
       if (token !== this.generation) return;
+      this.connection = '上次回复成功';
       const turn = new ChatTurn(text, listeningReply(text, result.reply), this.pendingAt);
       ensureFreshReply(this.turns, text, turn.answer);
       const thread = this.book.append(turn);
@@ -173,7 +224,10 @@ export class ChatViewModel {
         }
       }
     } catch (err) {
-      if (token === this.generation) this.failure = err.message || '暂时无法回复，请重试。';
+      if (token === this.generation) {
+        this.connection = '上次回复失败';
+        this.failure = err.message || '暂时无法回复，请重试。';
+      }
     } finally {
       if (token === this.generation) this.waiting = false;
     }

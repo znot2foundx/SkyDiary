@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { ProviderConfig, completionBody, completionResult, providerFailure, TRIAL_MESSAGE } from '../main/ets/model/Provider';
+import { ProviderConfig, SavedProvider, completionBody, completionResult, providerFailure, TRIAL_MESSAGE } from '../main/ets/model/Provider';
 import { chatPayload, journalPayload, ChatTurn, ChatMessage } from '../main/ets/model/Chat';
 import { writingPayload } from '../main/ets/model/Writing';
 import { AtmosphereViewModel } from '../main/ets/viewmodel/AtmosphereViewModel';
@@ -14,6 +14,27 @@ function completion(text: string): string {
 
 export default function providerTest() {
   describe('Provider', () => {
+    it('resumeUsesExactSavedEndpointAndModel', 0, () => {
+      const config = new ProviderConfig('https://example.com/v1/', 'deepseek-flash', 'test-only');
+      const restored = SavedProvider.decode(new SavedProvider(config, true).encode());
+      expect(restored.resume).assertTrue();
+      expect(restored.config.baseURL).assertEqual('https://example.com/v1');
+      expect(restored.config.model).assertEqual(config.model);
+      expect(restored.config.key).assertEqual(config.key);
+      expect(restored.config.label().includes(config.key)).assertFalse();
+    });
+    it('localChoiceKeepsSavedCredentialsWithoutAutoActivation', 0, () => {
+      const config = new ProviderConfig('https://example.com', 'model', 'test-only');
+      const local = SavedProvider.decode(new SavedProvider(config, false).encode());
+      expect(local.resume).assertFalse();
+      expect(local.config.key).assertEqual(config.key);
+    });
+    it('olderOrAmbiguousSettingsRequireOneExplicitChoice', 0, () => {
+      const config = new ProviderConfig('https://example.com', 'model', 'test-only');
+      expect(SavedProvider.decode(JSON.stringify(config)).resume).assertFalse();
+      const raw = new SavedProvider(config, true).encode().replace(':true', ':"true"');
+      expect(SavedProvider.decode(raw).resume).assertFalse();
+    });
     it('officialChatEnforcesJsonAndPreservesRelevantContextOnly', 0, () => {
       const past = new ChatTurn('我坚持练字六十天了', '真不容易。', 1);
       const fresh = chatPayload([past], '有点想她');

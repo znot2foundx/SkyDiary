@@ -3,7 +3,6 @@ import { Theme } from '../constants/Theme';
 import { chatPayload } from '../model/Chat';
 import { ProviderConfig, TRIAL_MESSAGE } from '../model/Provider';
 import { ChatViewModel } from '../viewmodel/ChatViewModel';
-import { ProviderStore } from '../repository/ProviderStore';
 import { ChatService } from '../service/ChatService';
 
 @ComponentV2
@@ -13,29 +12,14 @@ export struct ModelPage {
   @Local address: string = '';
   @Local name: string = '';
   @Local password: string = '';
-  @Local saved: string = '';
-  @Local remember: boolean = false;
+  @Local remember: boolean = true;
   @Local busy: boolean = false;
   @Local status: string = '';
   @Local error: string = '';
-  @Local storageWarning: string = '';
   @Local verified: string = '';
   private approved?: ProviderConfig;
-  private stored?: ProviderConfig;
-  private store: ProviderStore = new ProviderStore();
   private service: ChatService = new ChatService();
   private active: boolean = true;
-
-  async aboutToAppear(): Promise<void> {
-    try {
-      const config = await this.store.read();
-      if (!this.active) return;
-      this.stored = config;
-      this.saved = config?.label() ?? '';
-    } catch {
-      this.storageWarning = '本机安全存储暂不可用，仍可仅本次使用。';
-    }
-  }
 
   private invalidate(): void {
     this.approved = undefined;
@@ -48,7 +32,7 @@ export struct ModelPage {
     if (this.busy) return;
     this.invalidate();
     try {
-      const config = useSaved ? this.stored : new ProviderConfig(this.address, this.name, this.password);
+      const config = useSaved ? this.chat.savedConfig() : new ProviderConfig(this.address, this.name, this.password);
       if (!config) return;
       this.getUIContext().showAlertDialog({
         title: '向外部模型试聊？',
@@ -81,37 +65,32 @@ export struct ModelPage {
     }
   }
 
-  private choose(external: boolean): void {
-    const config = external ? this.approved : undefined;
-    if (external && !config) return;
+  private choose(config?: ProviderConfig): void {
+    if (this.busy || this.chat.saving) return;
+    const remember = !!config && (config === this.chat.savedConfig() || this.remember);
     this.getUIContext().showAlertDialog({
-      title: config ? '启用外部模型？' : '切回本地模型？',
-      message: (config ? config.label() + '\n此后新对话和确认分享的文字将发往该服务，可能计费。同一地址和模型可续聊，不会转发其它模型的记录。' :
-        '将恢复原来的本地聊天。') + (this.chat.receiver ? '未发送的外部消息将清除。' : ''),
+      title: config ? (remember ? '设为默认模型？' : '仅本次启用？') : '切回本地模型？',
+      message: (config ? config.baseURL + '\n' + config.model + '\n' +
+        (remember ? '在本机安全保存此配置，启动时自动选用。' : '重启后使用本地模型。') +
+        '新对话和确认分享的文字将发往该服务，可能计费。' :
+        '恢复本地聊天，下次启动也使用本地模型。已存配置会保留。') +
+        (this.chat.receiver && config !== this.chat.target() ? '未发送的外部消息将清除。' : ''),
       primaryButton: { value: '取消', action: () => {} },
-      secondaryButton: { value: '确认切换', action: () => this.activate(config) }
+      secondaryButton: { value: '确认切换', action: () => this.activate(config, remember) }
     });
   }
 
-  private async activate(config?: ProviderConfig): Promise<void> {
-    if (this.busy || (config && this.approved !== config)) return;
+  private async activate(config: ProviderConfig | undefined, remember: boolean): Promise<void> {
+    if (this.busy || (config && this.approved !== config && config !== this.chat.savedConfig())) return;
     this.busy = true;
     try {
-      if (config && this.remember && config !== this.stored) {
-        await this.store.save(config);
-        if (!this.active) return;
-        this.stored = config;
-        this.saved = config.label();
-      }
-      if (!this.chat.select(config)) {
-        this.error = '请等待上次对话处理完毕。';
-        return;
-      }
+      await this.chat.select(config, remember);
+      if (!this.active) return;
       this.password = '';
       this.invalidate();
-      this.status = '已切换到' + (this.chat.receiver || '本地 Ollama');
-    } catch {
-      this.error = '安全存储写入失败，未切换模型。请关闭记住配置后再试。';
+      this.status = '已切换到 ' + (this.chat.receiver || '本地 Ollama');
+    } catch (err) {
+      this.error = err.message || '未能保存选择，请重试。';
     } finally {
       this.busy = false;
     }
@@ -121,9 +100,7 @@ export struct ModelPage {
     if (this.busy) return;
     this.busy = true;
     try {
-      await this.store.forget();
-      this.stored = undefined;
-      this.saved = '';
+      await this.chat.forgetProvider();
       this.password = '';
       this.invalidate();
       this.status = '已移除安全存储中的配置。';
@@ -138,13 +115,23 @@ export struct ModelPage {
   localModel() {
     Column({ space: 10 }) {
       Text('当前使用').fontSize(13).fontColor(Theme.soft)
-      Text(this.chat.receiver || '本地 Ollama').fontSize(19).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
+      Text(this.chat.receiver || '本地 Ollama').fontSize(17).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
+      Text(this.chat.resumeExternal ? '已设为默认，下次启动直接使用' : '启动默认 · 本地 Ollama')
+        .fontSize(13).fontColor(Theme.soft)
+      if (this.chat.modelWarning) {
+        Text(this.chat.modelWarning).fontColor(Theme.red).fontSize(13)
+      }
+      if (this.chat.savedLabel && !this.chat.resumeExternal) {
+        Button('启用已存模型并设为默认').fontSize(14).backgroundColor(Theme.accent)
+          .onClick(() => this.choose(this.chat.savedConfig()))
+        Text(this.chat.savedLabel).fontSize(13).fontColor(Theme.soft)
+      }
       Text('试聊只发送固定问候，不读取日记，也不进入聊天记录。').fontSize(14).lineHeight(22).fontColor(Theme.soft)
       Row({ space: 10 }) {
         Button('本地试聊').height(38).fontSize(14).backgroundColor(Theme.accent).onClick(() => this.test())
         if (this.chat.receiver) {
           Button('切回本地').height(38).fontSize(14).fontColor(Theme.accent).backgroundColor(Theme.white)
-            .onClick(() => this.choose(false))
+            .onClick(() => this.choose())
         }
       }
     }.padding(18).width('100%').alignItems(HorizontalAlign.Start).backgroundColor(Theme.mint).borderRadius(20)
@@ -178,18 +165,18 @@ export struct ModelPage {
         .height(46).fontSize(15).backgroundColor(Theme.paper).maxLength(600)
         .onChange((s: string) => { this.password = s; this.invalidate(); })
       Row() {
-        Text('启用时记住配置').fontSize(15).fontColor(Theme.ink)
+        Text('保存新配置并设为默认').fontSize(15).fontColor(Theme.ink)
         Blank()
         Toggle({ type: ToggleType.Switch, isOn: this.remember }).selectedColor(Theme.accent)
           .onChange((value: boolean) => this.remember = value)
       }.width('100%')
-      Text(this.remember ? '保存在本机安全存储中，替换旧配置。重启后需重新试聊启用。' :
-        '默认仅本次使用。每次冷启动都先用本地模型。').fontSize(13).lineHeight(20).fontColor(Theme.soft)
+      Text(this.remember ? '确认启用后替换已存配置。下次启动直接使用，无需试聊。' :
+        '新配置仅本次使用，不覆盖已存密钥。下次启动使用本地模型。').fontSize(13).lineHeight(20).fontColor(Theme.soft)
       Button('测试外部连接').height(40).width('100%').fontSize(15).backgroundColor(Theme.accent)
         .onClick(() => this.confirmTrial(false))
-      if (this.saved) {
+      if (this.chat.savedLabel) {
         Divider().color(Theme.line)
-        Text('已保存 · ' + this.saved).fontSize(14).fontColor(Theme.soft)
+        Text('已保存 · ' + this.chat.savedLabel).fontSize(14).fontColor(Theme.soft)
         Row({ space: 14 }) {
           Button('用已存配置试聊').height(36).fontSize(14).fontColor(Theme.accent).backgroundColor(Theme.mint)
             .onClick(() => this.confirmTrial(true))
@@ -200,9 +187,6 @@ export struct ModelPage {
               secondaryButton: { value: '移除', fontColor: Theme.red, action: () => this.removeSaved() } });
           })
         }
-      }
-      if (this.storageWarning) {
-        Text(this.storageWarning).fontColor(Theme.soft).fontSize(13)
       }
     }.width('100%').alignItems(HorizontalAlign.Start).padding(18).backgroundColor(Theme.white).borderRadius(20)
   }
@@ -217,7 +201,7 @@ export struct ModelPage {
           Column({ space: 14 }) {
             this.localModel()
             this.customModel()
-          }.width('100%').padding({ left: 18, right: 18, bottom: 22 }).enabled(!this.busy)
+          }.width('100%').padding({ left: 18, right: 18, bottom: 22 }).enabled(!this.busy && !this.chat.saving)
         }.layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Off)
         if (this.busy || this.status || this.error) {
           Column({ space: 8 }) {
@@ -225,7 +209,7 @@ export struct ModelPage {
               .fontColor(this.error ? Theme.red : Theme.ink)
             if (this.verified && !this.busy) {
               Button('启用 ' + this.verified).fontSize(14).backgroundColor(Theme.accent)
-                .onClick(() => this.choose(true))
+                .onClick(() => this.choose(this.approved))
             }
           }.padding(12).width('100%').backgroundColor(Theme.white)
         }
@@ -234,7 +218,6 @@ export struct ModelPage {
       this.active = false;
       this.service.cancel();
       this.password = '';
-      this.stored = undefined;
       this.approved = undefined;
     })
   }
