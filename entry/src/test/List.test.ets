@@ -5,6 +5,8 @@ import writingTest from './Writing.test';
 import atmosphereTest from './Atmosphere.test';
 import reviewTest from './Review.test';
 import providerTest from './Provider.test';
+import offlineTest from './Offline.test';
+import stabilityTest from './Stability.test';
 
 export default function testsuite() {
   diaryTest();
@@ -14,4 +16,6 @@ export default function testsuite() {
   atmosphereTest();
   reviewTest();
   providerTest();
+  offlineTest();
+  stabilityTest();
 }

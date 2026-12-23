@@ -14,19 +14,41 @@ export struct DiaryList {
   @Event create: () => void = () => {};
   @Event drafts: () => void = () => {};
   @Local keyword: string = '';
+  @Local query: string = '';
+  private timer: number = -1;
   @Local filter: string = '';
   @Local cleared: boolean = false;
+  @Local limit: number = 40;
+  private list: Scroller = new Scroller();
+
+  aboutToDisappear(): void {
+    clearTimeout(this.timer);
+  }
+
+  private search(value: string): void {
+    this.keyword = value;
+    clearTimeout(this.timer);
+    if (!value || this.vm.entries.length < 200) this.query = value;
+    else this.timer = setTimeout(() => this.query = value, 160);
+  }
+
+  @Monitor('query', 'filter', 'cleared')
+  private resetWindow(): void {
+    this.limit = 40;
+    if (this.results.length) this.list.scrollEdge(Edge.Top);
+  }
 
   private reset(): void {
-    this.keyword = '';
+    this.search('');
     this.filter = '';
     this.cleared = true;
   }
 
   @Computed
   get results(): Diary[] {
+    if ((this.cleared || !this.nested) && !this.query.trim() && !this.filter) return this.vm.entries;
     return this.vm.entries.filter((entry: Diary) => (this.cleared || this.initial.matches(entry)) &&
-      matchesDiary(entry, this.keyword, this.filter));
+      matchesDiary(entry, this.query, this.filter));
   }
 
   build() {
@@ -54,7 +76,7 @@ export struct DiaryList {
       }.width('100%')
       Search({ value: this.keyword, placeholder: '搜索文字、标签、天气或日期' })
         .height(46).backgroundColor(Theme.white).fontColor(Theme.ink)
-        .onChange((s: string) => this.keyword = s)
+        .onChange((s: string) => this.search(s))
       Row({ space: 3 }) {
         ForEach(['', ...SKIES], (value: string) => {
           Button(value || '全部').height(36).fontSize(12).padding(0).layoutWeight(1)
@@ -64,8 +86,8 @@ export struct DiaryList {
         })
       }.width('100%')
       if (this.results.length > 0) {
-        List({ space: 12 }) {
-          ForEach(this.results, (entry: Diary, index: number) => {
+        List({ space: 12, scroller: this.list }) {
+          ForEach(this.results.slice(0, this.limit), (entry: Diary, index: number) => {
             ListItem() {
               Column({ space: 10 }) {
                 if (index === 0 || this.results[index - 1].date.slice(0, 7) !== entry.date.slice(0, 7)) {
@@ -76,6 +98,13 @@ export struct DiaryList {
               }.width('100%').alignItems(HorizontalAlign.Start)
             }
           }, (entry: Diary, index: number) => index + '-' + entry.id + '-' + entry.updatedAt)
+          if (this.limit < this.results.length) {
+            ListItem() {
+              Button('继续查看 · 还有 ' + (this.results.length - this.limit) + ' 篇')
+                .fontSize(14).fontColor(Theme.accent).backgroundColor(Theme.mint)
+                .width('100%').onClick(() => this.limit += 40)
+            }
+          }
         }.layoutWeight(1).width('100%').scrollBar(BarState.Off).contentEndOffset(15)
       } else {
         EmptyJournal({ filtered: this.vm.entries.length > 0, action: () => {
