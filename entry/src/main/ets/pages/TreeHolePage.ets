@@ -1,6 +1,6 @@
 import { Landscape } from '../model/Landscape';
 import { ConversationDirectory } from '../components/ConversationDirectory';
-import { ChatBubble } from '../components/ChatBubble';
+import { ChatBubble, EarlierTurns } from '../components/ChatBubble';
 import { ChatForeground } from '../components/ChatForeground';
 import { ChatStamp } from '../components/ChatStamp';
 import { HistoryChoice } from '../components/HistoryChoice';
@@ -29,7 +29,7 @@ export struct TreeHolePage {
 
   @Monitor('today')
   private rollover(): void {
-    if (this.shown) this.vm.today(this.today);
+    if (this.shown) this.vm.rollover(this.today);
   }
 
   @Computed
@@ -88,8 +88,17 @@ export struct TreeHolePage {
     Column({ space: 9 }) {
       Column({ space: 5 }) {
         Text('到湖边坐一会儿吧').fontSize(22).fontWeight(FontWeight.Medium).fontColor(Theme.ink)
-        Text('我是晴空，陪你聊天的 AI。今天想从哪儿说起？')
+        Text(this.vm.receiver ? '我是晴空，陪你聊天的 AI。今天想从哪儿说起？' :
+          '聊天需要电脑上的 Ollama 或外部模型。也可以先试试离线换景。')
           .lineHeight(21).fontSize(14).fontColor(Theme.soft)
+        if (!this.vm.receiver) {
+          Row({ space: 10 }) {
+            Button('离线体验').fontSize(14).backgroundColor(Theme.accent)
+              .onClick(() => this.stack.pushPathByName('offline', 0))
+            Button('配置模型').fontSize(14).fontColor(Theme.accent).backgroundColor(Theme.mint)
+              .onClick(() => this.stack.pushPathByName('model', 0))
+          }
+        }
       }.width('100%').padding({ left: 17, right: 14, top: 13, bottom: 13 })
       .alignItems(HorizontalAlign.Start).borderRadius({ topLeft: 5, topRight: 20, bottomLeft: 20, bottomRight: 20 })
       .backgroundColor('#EFFFFFFF')
@@ -99,7 +108,7 @@ export struct TreeHolePage {
         this.suggestion($r('app.media.weather_rain'), '我想说说话，请先听我讲')
         this.suggestion($r('app.media.weather_part'), '今天的日记，可以从哪里写起？')
       }
-    }.width('100%').height(this.roomy ? '100%' : 300)
+    }.width('100%').height(this.roomy ? '100%' : 390)
     .alignItems(HorizontalAlign.Start)
   }
 
@@ -122,6 +131,8 @@ export struct TreeHolePage {
           Button('修改').fontSize(14).backgroundColor(Theme.mint).fontColor(Theme.accent)
             .onClick(() => this.vm.stop())
           Button('重试').fontSize(14).backgroundColor(Theme.accent).onClick(() => this.vm.retry())
+          Button('离线体验').fontSize(14).fontColor(Theme.accent).backgroundColor(Theme.mint)
+            .onClick(() => this.stack.pushPathByName('offline', 0))
         }
         if (!this.vm.receiver && this.vm.savedLabel) {
           Button('切换至已存模型').fontSize(13).fontColor(Theme.accent).backgroundColor(Theme.mint)
@@ -235,10 +246,7 @@ export struct TreeHolePage {
                   if (this.vm.turns.length === 0 && !this.vm.pending) {
                     this.welcome()
                   }
-                  if (this.vm.turns.length > this.vm.book.limit) {
-                    Button('查看更早的对话').height(32).fontSize(13).fontColor(Theme.accent).backgroundColor(Theme.white)
-                      .onClick(() => this.vm.book.limit += 24)
-                  }
+                  EarlierTurns({ book: this.vm.book })
                   ForEach(this.vm.book.visible, (turn: ChatTurn) => {
                     Column({ space: 14 }) {
                       if (this.vm.book.timeMarks.includes(turn.time)) {
@@ -285,7 +293,8 @@ export struct TreeHolePage {
       return true;
     }).onWillShow(() => {
       this.shown = true;
-      if (this.vm.book.day !== this.today || this.vm.book.otherModel) this.vm.today(this.today);
+      if (this.vm.book.otherModel) this.vm.today(this.today);
+      else if (this.vm.book.day !== this.today) this.vm.rollover(this.today);
     }).onWillHide(() => {
       this.shown = false;
       if (!this.returningToPaper) this.vm.atmosphere.reset();

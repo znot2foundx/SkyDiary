@@ -127,6 +127,10 @@ export struct ModelPage {
         Text(this.chat.savedLabel).fontSize(13).fontColor(Theme.soft)
       }
       Text('试聊只发送固定问候，不读取日记，也不进入聊天记录。').fontSize(14).lineHeight(22).fontColor(Theme.soft)
+      if (!this.chat.receiver) {
+        Text('无需配置，先离线体验').fontColor(Theme.accent).fontSize(15).height(38)
+          .onClick(() => this.stack.pushPathByName('offline', 0))
+      }
       Row({ space: 10 }) {
         Button('本地试聊').height(38).fontSize(14).backgroundColor(Theme.accent).onClick(() => this.test())
         if (this.chat.receiver) {

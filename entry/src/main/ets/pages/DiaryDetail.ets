@@ -6,6 +6,7 @@ import { skyIcon, IconButton, TopBar } from '../components/Common';
 import { clockText, prettyDay } from '../utils/Calendar';
 import { Theme } from '../constants/Theme';
 import { notice } from '../utils/Notice';
+import { DiaryPhoto } from '../components/DiaryPhoto';
 
 @ComponentV2
 export struct DiaryDetail {
@@ -30,7 +31,7 @@ export struct DiaryDetail {
   private askRemove(): void {
     this.getUIContext().showAlertDialog({
       title: '删除这篇日记？',
-      message: '关联草稿、这篇日记的对话和回信都会删除，操作无法恢复。',
+      message: '关联照片、草稿、这篇日记的对话和回信都会删除，操作无法恢复。',
       primaryButton: { value: '取消', action: () => {} },
       secondaryButton: { value: '确认删除', fontColor: Theme.red, action: () => this.remove() }
     });
@@ -116,6 +117,7 @@ export struct DiaryDetail {
               }
               Text(this.entry.content).fontSize(17).lineHeight(31).fontColor(Theme.ink)
                 .copyOption(CopyOptions.InApp)
+              DiaryPhoto({ vm: this.vm, diaryId: this.diaryId, version: this.entry.updatedAt })
               if (this.entry.tags.length > 0) {
                 Text('#' + this.entry.tags.join('    #')).fontSize(15).lineHeight(24).fontColor(Theme.accent)
               }

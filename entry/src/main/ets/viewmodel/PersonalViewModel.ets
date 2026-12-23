@@ -12,6 +12,7 @@ export class PersonalViewModel {
   @Trace theme: number = 0;
   @Trace shareWriting: boolean = true;
   @Trace failed: boolean = false;
+  @Trace guideDone: boolean = false;
   private prefs?: preferences.Preferences;
 
   @Computed
@@ -22,6 +23,7 @@ export class PersonalViewModel {
   init(context: common.Context): void {
     try {
       this.prefs = preferences.getPreferencesSync(context, { name: 'sky_personal' });
+      this.guideDone = this.prefs.getSync('guideDone', false) === true;
       const name = this.prefs.getSync('nickname', '');
       this.nickname = typeof name === 'string' ? name.slice(0, 16) : '';
       const avatar = this.prefs.getSync('avatar', 0);
@@ -32,6 +34,16 @@ export class PersonalViewModel {
     } catch {
       this.failed = true;
       this.shareWriting = false;
+    }
+  }
+
+  async finishGuide(): Promise<void> {
+    this.guideDone = true;
+    try {
+      this.prefs?.putSync('guideDone', true);
+      await this.prefs?.flush();
+    } catch {
+      this.failed = true;
     }
   }
 

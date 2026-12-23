@@ -1,5 +1,18 @@
 import { Theme } from '../constants/Theme';
 import { AtmosphereViewModel } from '../viewmodel/AtmosphereViewModel';
+import { ConversationBook } from '../model/Conversation';
+
+@ComponentV2
+export struct EarlierTurns {
+  @Require @Param book: ConversationBook;
+
+  build() {
+    if (this.book.turns.length > this.book.limit) {
+      Button('查看更早的对话').height(32).fontSize(13).fontColor(Theme.accent).backgroundColor(Theme.white)
+        .onClick(() => this.book.limit += 24)
+    }
+  }
+}
 
 @ComponentV2
 export struct ChatBubble {

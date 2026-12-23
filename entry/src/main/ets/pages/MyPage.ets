@@ -19,6 +19,8 @@ export struct MyPage {
   @Require @Param entries: Diary[];
   @Local exporting: boolean = false;
   @Event model: () => void = () => {};
+  @Event guide: () => void = () => {};
+  @Event offline: () => void = () => {};
   @Event cities: () => void = () => {};
   @Local checking: boolean = false;
   @Local profile: string = '检查本地服务不发送日记和聊天。';
@@ -29,7 +31,7 @@ export struct MyPage {
     if (!context || this.exporting || !this.entries.length) return;
     ui.showAlertDialog({
       title: '导出 ' + this.entries.length + ' 篇日记？',
-      message: '将生成未加密的 TXT 文件，含日期、天气、标签、标题和正文。不含聊天、回信、草稿或密钥。请妥善选择保存位置。',
+      message: '将生成未加密的 TXT 文件，含日期、天气、标签、标题和正文。不含照片、聊天、回信、草稿或密钥。请妥善选择保存位置。',
       primaryButton: { value: '取消', action: () => {} },
       secondaryButton: { value: '选择位置', action: async () => {
         this.exporting = true;
@@ -87,6 +89,12 @@ export struct MyPage {
               .fontColor(Theme.soft).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             Image($r('app.media.ic_right')).height(16).width(16).margin({ left: 5 })
           }.height(36).width('100%').onClick(() => this.model())
+          Row({ space: 10 }) {
+            Button('离线体验').fontSize(14).height(38).fontColor(Theme.accent)
+              .backgroundColor(Theme.mint).onClick(() => this.offline())
+            Button('使用引导').fontSize(14).height(38).fontColor(Theme.accent)
+              .backgroundColor(Theme.paper).onClick(() => this.guide())
+          }.width('100%')
         }.width('100%').alignItems(HorizontalAlign.Start).padding(18).borderRadius(Theme.corner)
         .backgroundColor(Theme.white)
         Column({ space: 10 }) {

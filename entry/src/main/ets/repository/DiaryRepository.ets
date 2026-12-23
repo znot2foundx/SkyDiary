@@ -2,7 +2,7 @@ import { relationalStore } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { Diary, parseTags } from '../model/Diary';
-import { Draft } from '../model/Writing';
+import { Draft, readDraft } from '../model/Writing';
 import { ConversationStore } from './ConversationStore';
 
 const TABLE: string = 'diary';
@@ -58,6 +58,9 @@ export class DiaryRepository {
       if (!fields.includes('letter_version')) {
         await db.executeSql('ALTER TABLE diary ADD COLUMN letter_version INTEGER NOT NULL DEFAULT 0');
       }
+      if (!fields.includes('photo')) {
+        await db.executeSql("ALTER TABLE diary ADD COLUMN photo TEXT NOT NULL DEFAULT ''");
+      }
       await db.executeSql('CREATE TABLE IF NOT EXISTS draft (' +
         'slot TEXT PRIMARY KEY, diary_id INTEGER NOT NULL, data TEXT NOT NULL, changed INTEGER NOT NULL)');
       await db.executeSql('CREATE TRIGGER IF NOT EXISTS clear_diary_draft AFTER DELETE ON diary ' +
@@ -82,6 +85,20 @@ export class DiaryRepository {
 
   conversations(): ConversationStore {
     return new ConversationStore(this.database());
+  }
+
+  // Keep image payloads out of startup, search, statistics, export and model inputs.
+  async photo(id: number): Promise<string> {
+    try {
+      const rows = await this.database().querySql('SELECT photo FROM diary WHERE id=?', [id]);
+      try {
+        return rows.goToNextRow() ? rows.getString(0) : '';
+      } finally {
+        rows.close();
+      }
+    } catch (err) {
+      throw this.failure('读取照片', err.code);
+    }
   }
 
   async list(): Promise<Diary[]> {
@@ -122,11 +139,12 @@ export class DiaryRepository {
     const drafts: Draft[] = [];
     let result: relationalStore.ResultSet | undefined = undefined;
     try {
-      result = await this.database().querySql('SELECT data FROM draft ORDER BY changed DESC');
+      result = await this.database().querySql('SELECT data,slot,diary_id FROM draft ORDER BY changed DESC');
       while (result.goToNextRow()) {
         try {
-          const d = JSON.parse(result.getString(0)) as Draft;
-          if (d && typeof d.content === 'string' && typeof d.key === 'string' && d.key) drafts.push(d);
+          const d = readDraft(result.getString(0), result.getString(1), result.getLong(2));
+          if (d) drafts.push(d);
+          else hilog.warn(0x0000, 'SkyDiary', '草稿字段无效，保留原记录');
         } catch {
           hilog.warn(0x0000, 'SkyDiary', '跳过损坏的草稿');
         }
@@ -172,13 +190,13 @@ export class DiaryRepository {
   }
 
   // 正式写入与清除对应草稿必须同时成功。
-  async save(entry: Diary, slot: string): Promise<number> {
+  async save(entry: Diary, slot: string, photo?: string): Promise<number> {
     const db = this.database();
     let started = false;
     try {
       db.beginTransaction();
       started = true;
-      const id = await this.writeEntry(entry);
+      const id = await this.writeEntry(entry, photo);
       if (slot.startsWith('new-')) {
         await db.executeSql('UPDATE conversation_turn SET owner=? WHERE owner=?', ['diary-' + id, slot]);
       }
@@ -195,7 +213,7 @@ export class DiaryRepository {
     }
   }
 
-  private async writeEntry(entry: Diary): Promise<number> {
+  private async writeEntry(entry: Diary, photo?: string): Promise<number> {
     const data: relationalStore.ValuesBucket = {
       title: entry.title,
       content: entry.content,
@@ -206,6 +224,7 @@ export class DiaryRepository {
       created_at: entry.createdAt,
       updated_at: entry.updatedAt
     };
+    if (photo !== undefined) data['photo'] = photo;
     try {
       if (entry.id === 0) {
         // 旧版本此列为必填。更新时不覆盖旧值。

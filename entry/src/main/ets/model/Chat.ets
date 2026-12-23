@@ -282,6 +282,6 @@ export function chatFailure(status: number): string {
     case 503: return '模型未就绪，请在电脑上检查 Ollama 和本地模型。';
     case 400:
     case 413: return '内容太长或格式有误，请修改后发送。';
-    default: return '没有连上树洞。请在电脑上运行 tools/start-chat.ps1 后重试。';
+    default: return '未连接本地模型。可在电脑运行 tools/start-chat.ps1，或在“我的”中配置外部模型。';
   }
 }

@@ -1,4 +1,5 @@
 import { ChatTurn } from './Chat';
+import { dateFromKey, dayKey } from '../utils/Calendar';
 import { adjustment, detailChange, explicitScene, pacing } from './Atmosphere';
 
 export const MAX_SOURCE: number = 1200;
@@ -7,6 +8,8 @@ export const MAX_QUESTION: number = 300;
 export const MAX_BODY: number = 10000;
 
 export class Draft {
+  // Undefined preserves the saved photo, an empty string explicitly removes it.
+  photo?: string;
   key: string = '';
   diaryId: number = 0;
   date: string = '';
@@ -16,6 +19,22 @@ export class Draft {
   pinned: boolean = false;
   weather: string = '';
   changed: number = 0;
+}
+
+// A corrupt record must never redirect an edit to another entry or load a remote image.
+export function readDraft(raw: string, slot: string, owner: number): Draft | undefined {
+  try {
+    const row = JSON.parse(raw) as Draft;
+    if (!row || !slot || row.key !== slot || row.diaryId !== owner || !Number.isInteger(owner) || owner < 0 ||
+      typeof row.title !== 'string' || typeof row.content !== 'string' || typeof row.weather !== 'string' ||
+      typeof row.tags !== 'string' || typeof row.pinned !== 'boolean' || !Number.isFinite(row.changed) ||
+      typeof row.date !== 'string' || dayKey(dateFromKey(row.date)) !== row.date) return undefined;
+    if (row.photo !== undefined && (typeof row.photo !== 'string' || row.photo.length > 1200030 ||
+      (row.photo !== '' && !row.photo.startsWith('data:image/jpeg;base64,')))) return undefined;
+    return row;
+  } catch {
+    return undefined;
+  }
 }
 
 export function draftFromText(raw: string): Draft {

@@ -3,7 +3,7 @@ import { ConversationDirectory } from '../components/ConversationDirectory';
 import { ChatStamp } from '../components/ChatStamp';
 import { TopBar } from '../components/Common';
 import { AtmosphereLayer } from '../components/AtmosphereLayer';
-import { ChatBubble } from '../components/ChatBubble';
+import { ChatBubble, EarlierTurns } from '../components/ChatBubble';
 import { ChatForeground } from '../components/ChatForeground';
 import { Theme } from '../constants/Theme';
 import { ChatTurn, MAX_INPUT } from '../model/Chat';
@@ -201,10 +201,7 @@ export struct JournalChatPage {
   conversation() {
     Scroll(this.scroll) {
       Column({ space: 13 }) {
-        if (this.vm.turns.length > this.vm.book.limit) {
-          Button('查看更早的对话').height(32).fontSize(13).fontColor(Theme.accent).backgroundColor(Theme.white)
-            .onClick(() => this.vm.book.limit += 24)
-        }
+        EarlierTurns({ book: this.vm.book })
         ForEach(this.vm.book.visible, (turn: ChatTurn) => {
           Column({ space: 10 }) {
             if (turn.excerpt) {

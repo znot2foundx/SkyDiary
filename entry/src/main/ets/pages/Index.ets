@@ -22,6 +22,8 @@ import { WritingArgs, WritingSource } from '../model/Writing';
 import { ReviewPage } from './ReviewPage';
 import { MyPage } from './MyPage';
 import { ModelPage } from './ModelPage';
+import { OfflinePage } from './OfflinePage';
+import { Welcome } from '../components/Welcome';
 import { CalendarDrawer } from '../components/CalendarDrawer';
 import { KeyboardAvoidMode, window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -31,6 +33,9 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 struct Index {
   @Local tab: number = 0;
   @Local showCalendar: boolean = false;
+  @Local guide: boolean = false;
+  @Local starting: boolean = true;
+  private disposed: boolean = false;
   @Local active: boolean = true;
   @Local rootVisible: boolean = true;
   @Local today: string = dayKey();
@@ -59,7 +64,7 @@ struct Index {
 
   @Computed
   get skyEdge(): string {
-    if (!this.rootVisible || this.tab !== 0 || this.vm.loading || this.vm.failed) return this.personal.paper;
+    if (this.guide || !this.rootVisible || this.tab !== 0 || this.vm.loading || this.vm.failed) return this.personal.paper;
     switch (this.weather.sky.scene) {
       case 'night': return '#374F6B';
       case 'nightCloud': return '#36496A';
@@ -78,15 +83,21 @@ struct Index {
     }
   }
 
-  aboutToAppear(): void {
+  async aboutToAppear(): Promise<void> {
     this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE);
     const context = this.getUIContext().getHostContext();
     if (context) {
-      this.vm.load(context);
       this.weather.init(context);
-      this.chat.init(context);
       this.personal.init(context);
+      await Promise.all([this.vm.load(context), this.chat.init(context)]);
+      if (this.disposed) return;
+      if (!this.personal.guideDone && !this.vm.failed) {
+        if (this.vm.entries.length || this.vm.drafts.length || this.chat.savedLabel || this.chat.book.threads.length ||
+          this.personal.nickname) this.personal.finishGuide();
+        else this.guide = true;
+      }
     }
+    this.starting = false;
   }
 
   onPageShow(): void {
@@ -118,6 +129,7 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.disposed = true;
     this.stopClock();
     this.chat.stop();
     this.weather.close();
@@ -125,18 +137,19 @@ struct Index {
     this.main = undefined;
   }
 
-  @Monitor('tab', 'rootVisible', 'weather.report', 'weather.minute', 'vm.loading', 'vm.failed')
+  @Monitor('tab', 'guide', 'rootVisible', 'weather.report', 'weather.minute', 'vm.loading', 'vm.failed')
   private async updateStatus(): Promise<void> {
     const context = this.getUIContext().getHostContext();
     if (!context) return;
     try {
       const mainWindow = await window.getLastWindow(context);
+      if (this.disposed) return;
       if (!this.main) {
         this.main = mainWindow;
         this.observeInsets();
         mainWindow.on('avoidAreaChange', this.observeInsets);
       }
-      const dark = this.rootVisible && this.tab === 0 && !this.vm.loading && !this.vm.failed &&
+      const dark = !this.guide && this.rootVisible && this.tab === 0 && !this.vm.loading && !this.vm.failed &&
         darkScene(this.weather.sky.scene);
       await mainWindow.setWindowSystemBarProperties({ statusBarContentColor: dark ? '#FFFFFF' : '#203A49' });
     } catch {
@@ -145,11 +158,24 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.guide) {
+      this.finishGuide('');
+      return true;
+    }
     if (this.showCalendar && this.stack.size() === 0) {
       this.setCalendar(false);
       return true;
     }
     return false;
+  }
+
+  private finishGuide(destination: string): void {
+    if (!this.guide) return;
+    this.guide = false;
+    this.personal.finishGuide();
+    this.tab = 0;
+    if (destination === 'edit') this.write();
+    else if (destination === 'offline') this.stack.pushPathByName('offline', 0);
   }
 
   private setCalendar(visible: boolean): void {
@@ -166,7 +192,7 @@ struct Index {
   @Builder
   destination(name: string, param: Object) {
     if (name === 'edit') {
-      DiaryEditor({ args: param as EditorArgs, vm: this.vm, stack: this.stack, atmosphere: this.chat.atmosphere,
+      DiaryEditor({ args: param as EditorArgs, vm: this.vm, stack: this.stack, atmosphere: this.chat.atmosphere, active: this.active,
         paper: this.personal.paper, live: this.weather.sky })
     } else if (name === 'filtered') {
       NavDestination() {
@@ -192,6 +218,8 @@ struct Index {
     } else if (name === 'tree') {
       TreeHolePage({ vm: this.chat, today: this.today, stack: this.stack, source: param as WritingSource,
         live: this.weather.sky, active: this.active })
+    } else if (name === 'offline') {
+      OfflinePage({ stack: this.stack, live: this.weather.sky, active: this.active, reduced: this.chat.atmosphere.reduced })
     } else if (name === 'model') {
       ModelPage({ chat: this.chat, stack: this.stack })
     } else if (name === 'writing') {
@@ -244,8 +272,10 @@ struct Index {
   content() {
     Navigation(this.stack) {
       Column() {
-        if (this.vm.loading) {
+        if (this.starting || this.vm.loading) {
           LoadingProgress().color(Theme.accent).width(36).height(36)
+        } else if (this.guide) {
+          Welcome({ hasEntries: this.vm.entries.length > 0, choose: (destination: string) => this.finishGuide(destination) })
         } else if (this.vm.failed) {
           Text('暂时无法打开本地日记').fontColor(Theme.ink).fontSize(18)
           Button('重新加载').backgroundColor(Theme.accent).margin({ top: 18 })
@@ -278,6 +308,8 @@ struct Index {
                   MyPage({ weather: this.weather, atmosphere: this.chat.atmosphere, chat: this.chat,
                     personal: this.personal, entries: this.vm.entries,
                     model: () => this.stack.pushPathByName('model', 0),
+                    guide: () => this.guide = true,
+                    offline: () => this.stack.pushPathByName('offline', 0),
                     cities: () => this.stack.pushPathByName('cities', 0) })
                 }
               }.width('100%').height('100%').padding({ bottom: 64 })

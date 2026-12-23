@@ -67,14 +67,18 @@ export class DiaryViewModel {
     }
   }
 
-  async save(entry: Diary, slot: string): Promise<void> {
+  async photo(id: number): Promise<string> {
+    return this.repository.photo(id);
+  }
+
+  async save(entry: Diary, slot: string, photo?: string): Promise<void> {
     if (this.writing || !entry.content.trim()) {
       throw new Error('无法保存');
     }
     this.writing = true;
     try {
       await this.draftQueue;
-      entry.id = await this.repository.save(entry, slot);
+      entry.id = await this.repository.save(entry, slot, photo);
       this.drafts = this.drafts.filter((item: Draft) => item.key !== slot);
       const all = this.entries.filter((item: Diary) => item.id !== entry.id);
       all.push(entry);

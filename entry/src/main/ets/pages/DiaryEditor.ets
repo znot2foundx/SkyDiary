@@ -10,9 +10,13 @@ import { IconButton, SkyPicker, TopBar } from '../components/Common';
 import { dailyPrompt, dateFromKey, dayKey, prettyDay } from '../utils/Calendar';
 import { Theme } from '../constants/Theme';
 import { notice } from '../utils/Notice';
+import { DiaryPhoto } from '../components/DiaryPhoto';
 
 @ComponentV2
 export struct DiaryEditor {
+  @Param active: boolean = true;
+  @Local photo: string | undefined = undefined;
+  @Local pickingPhoto: boolean = false;
   @Param live: Landscape = new Landscape();
   @Param paper: string = Theme.paper;
   @Require @Param atmosphere: AtmosphereViewModel;
@@ -43,6 +47,7 @@ export struct DiaryEditor {
   private timer: number = -1;
   private revision: number = 0;
   private lastCopy: string = '';
+  private lastPhoto: string | undefined = undefined;
   private ready: boolean = false;
   private initial: Diary = new Diary();
 
@@ -72,6 +77,7 @@ export struct DiaryEditor {
   }
 
   private restore(draft: Draft): void {
+    this.photo = draft.photo;
     if (draft.key) this.slot = draft.key;
     this.title = draft.title;
     this.content = draft.content;
@@ -84,7 +90,7 @@ export struct DiaryEditor {
   }
 
   private changed(): boolean {
-    return this.title !== this.initial.title || this.content !== this.initial.content ||
+    return this.photo !== undefined || this.title !== this.initial.title || this.content !== this.initial.content ||
       this.weather !== this.initial.weather || this.date !== this.initial.date ||
       this.tags !== this.initial.tags.join(' ') || this.pinned !== this.initial.pinned;
   }
@@ -94,7 +100,12 @@ export struct DiaryEditor {
     this.timer = -1;
   }
 
-  @Monitor('title', 'content', 'date', 'weather', 'tags', 'pinned')
+  @Monitor('active')
+  private flushWhenHidden(): void {
+    if (!this.active) this.flush();
+  }
+
+  @Monitor('title', 'content', 'date', 'weather', 'tags', 'pinned', 'photo')
   private schedule(): void {
     if (!this.ready || this.closing || this.recovery) return;
     this.cancelTimer();
@@ -115,7 +126,10 @@ export struct DiaryEditor {
     draft.pinned = this.pinned;
     const changed = this.changed();
     const copy = changed ? JSON.stringify(draft) : '';
-    if (copy === this.lastCopy && (changed || !this.vm.drafts.some((d: Draft) => d.key === this.slot))) return;
+    if (copy === this.lastCopy && this.lastPhoto === this.photo &&
+      (changed || !this.vm.drafts.some((d: Draft) => d.key === this.slot))) return;
+    draft.photo = this.photo;
+    this.lastPhoto = this.photo;
     const token = ++this.revision;
     this.lastCopy = copy;
     draft.changed = Date.now();
@@ -167,7 +181,7 @@ export struct DiaryEditor {
   }
 
   private assist(scene: string): void {
-    if (this.vm.writing || this.closing || this.recovery) return;
+    if (this.vm.writing || this.closing || this.recovery || this.pickingPhoto) return;
     const source = this.source();
     this.getUIContext().getFocusController().clearFocus();
     if (scene === 'tree') this.stack.pushPathByName('tree', source);
@@ -214,7 +228,7 @@ export struct DiaryEditor {
   }
 
   private exitEditor(): void {
-    if (this.vm.writing || this.closing) return;
+    if (this.vm.writing || this.closing || this.pickingPhoto) return;
     if (this.recovery) {
       this.stack.pop();
       return;
@@ -248,7 +262,7 @@ export struct DiaryEditor {
   }
 
   private async save(): Promise<void> {
-    if (this.vm.writing || this.closing || this.recovery) {
+    if (this.vm.writing || this.closing || this.recovery || this.pickingPhoto) {
       return;
     }
     if (!this.content.trim()) {
@@ -275,7 +289,7 @@ export struct DiaryEditor {
     this.cancelTimer();
     this.closing = true;
     try {
-      await this.vm.save(entry, this.slot);
+      await this.vm.save(entry, this.slot, this.photo);
     } catch {
       this.closing = false;
       this.schedule();
@@ -294,7 +308,7 @@ export struct DiaryEditor {
     NavDestination() {
       Stack() {
         if (this.visible) {
-          AtmosphereLayer({ vm: this.atmosphere, live: this.live })
+          AtmosphereLayer({ vm: this.atmosphere, live: this.live, active: this.active })
         }
         Column() {
           Column() {
@@ -305,7 +319,7 @@ export struct DiaryEditor {
               IconButton({ icon: $r('app.media.ic_tree'), label: '树洞', tint: Theme.accent,
                 action: () => this.assist('tree') })
               Button(this.vm.writing ? '保存中' : '保存').height(38).fontSize(15)
-                .backgroundColor(Theme.accent).enabled(!this.vm.writing && !this.closing && !this.recovery).onClick(() => this.save())
+                .backgroundColor(Theme.accent).enabled(!this.vm.writing && !this.closing && !this.recovery && !this.pickingPhoto).onClick(() => this.save())
             }.width('100%').padding({ left: 5, right: Theme.edge, top: 8, bottom: 8 })
           }.width('100%').backgroundColor(this.atmosphere.current ? '#ECF7FAFA' : Color.Transparent)
           .borderRadius({ bottomLeft: 23, bottomRight: 23 })
@@ -372,6 +386,12 @@ export struct DiaryEditor {
                     .width('100%').align(Alignment.Start).margin({ bottom: 8 })
                   }
                   Divider().color(Theme.line)
+                  DiaryPhoto({ vm: this.vm, diaryId: this.initial.id, version: this.initial.updatedAt,
+                    editable: true, pending: this.photo, busy: (value: boolean) => this.pickingPhoto = value,
+                    change: (value: string | undefined) => {
+                      this.photo = value;
+                      this.flush();
+                    } })
                   TextArea({ text: this.content,
                     placeholder: this.date === dayKey() ? dailyPrompt(this.date) : '那天，有什么想记住的瞬间？' })
                     .onFocus(() => this.pickingTags = false)
@@ -424,6 +444,9 @@ export struct DiaryEditor {
       this.atmosphere.reset();
       this.selection = '';
       this.flush();
+    }).onWillDisappear(() => {
+      this.cancelTimer();
+      this.ready = false;
     }).onBackPressed(() => {
       this.exitEditor();
       return true;

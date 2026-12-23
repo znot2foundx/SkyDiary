@@ -116,6 +116,14 @@ export class ChatViewModel {
     if (this.book.current) this.unsent.set(this.book.current, this.draft);
   }
 
+  rollover(date: string): void {
+    if (this.waiting || this.pending || this.saving || this.book.otherModel) return;
+    const draft = this.draft;
+    this.draft = '';
+    this.today(date);
+    if (draft) this.draft = draft;
+  }
+
   today(date: string = dayKey()): void {
     if (this.waiting || this.pending || this.saving) return;
     this.rememberDraft();
@@ -178,10 +186,10 @@ export class ChatViewModel {
     if (this.waiting || this.saving || this.pending || !this.draft.trim() || this.draft.length > MAX_INPUT) return;
     if (this.book.otherModel) return;
     if (this.book.day !== dayKey()) {
-      const draft = this.draft;
-      this.draft = '';
-      this.today();
-      this.draft = draft;
+      // Preserve the text the user just typed even when a midnight rollover
+      // happens before the next foreground timer tick.
+      this.book.resume(this.destination(), dayKey());
+      this.atmosphere.reset();
     }
     this.pendingAt = Date.now();
     this.pending = this.draft.trim();
@@ -206,6 +214,8 @@ export class ChatViewModel {
       const turn = new ChatTurn(text, listeningReply(text, result.reply), this.pendingAt);
       ensureFreshReply(this.turns, text, turn.answer);
       const thread = this.book.append(turn);
+      this.unsent.delete(thread.id);
+      if (!this.config) this.localDraft = '';
       const delta = adjustment(text);
       const continuingPaper = !!this.paperEffect && (delta !== 0 || !!pacing(text));
       const effect = this.atmosphere.respond(ticket, text, result.uiEffect, result.ambient, Date.now(), result.support);
